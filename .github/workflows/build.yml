@@ -116,7 +116,7 @@ jobs:
       - name: Download APK
         uses: actions/download-artifact@v8
         with:
-          name: LSPrivilege-release
+          pattern: "LSPrivilege-release*"
           path: release-files
           skip-decompress: true
 
