@@ -6,6 +6,8 @@ on:
       - "**.md"
     branches:
       - main
+    tags:
+      - "v*"
   pull_request:
     branches:
       - main
@@ -97,3 +99,72 @@ jobs:
           name: LSPrivilege-release
           path: build/dist/LSPrivilege-release.apk
           archive: false
+
+  release:
+    name: Publish Release
+    needs: [build-apk]
+    if: ${{ success() && github.event_name != 'pull_request' && (github.ref_type == 'tag' || github.ref == 'refs/heads/main') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Download APK
+        uses: actions/download-artifact@v8
+        with:
+          name: LSPrivilege-release
+          path: release-files
+          skip-decompress: true
+
+      - name: Prepare release APK
+        run: |
+          APK=$(find release-files -type f -name '*.apk' | head -n 1)
+          test -n "$APK"
+          if [ "$APK" != "release-files/LSPrivilege-release.apk" ]; then
+            mv "$APK" release-files/LSPrivilege-release.apk
+          fi
+          ls -l release-files/LSPrivilege-release.apk
+
+      - name: Update pre-release tag
+        if: ${{ github.ref_type != 'tag' }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -f pre-release
+          git push -f origin pre-release
+
+      - name: Publish stable release
+        if: ${{ github.ref_type == 'tag' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          target_commitish: ${{ github.sha }}
+          name: LSPrivilege ${{ github.ref_name }}
+          prerelease: false
+          make_latest: true
+          files: release-files/LSPrivilege-release.apk
+          body: |
+            LSPrivilege-Quest ${{ github.ref_name }}
+            Built from commit ${{ github.sha }}.
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish pre-release
+        if: ${{ github.ref_type != 'tag' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: pre-release
+          target_commitish: ${{ github.sha }}
+          name: LSPrivilege Pre-release
+          prerelease: true
+          files: release-files/LSPrivilege-release.apk
+          body: |
+            Automatic pre-release for commit ${{ github.sha }}.
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
