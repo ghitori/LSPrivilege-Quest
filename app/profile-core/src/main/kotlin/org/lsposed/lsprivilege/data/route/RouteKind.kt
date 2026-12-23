@@ -1,30 +1,27 @@
 package org.lsposed.lsprivilege.data.route
 
 /**
- * Semantic route selector, mirroring the native `kRoute*` wire values.
- * `0` (native `kRouteAuto`) is intentionally absent: a resolved profile must
- * declare its route explicitly.
+ * Semantic route selector, mirroring the native kRoute* wire values.
+ * Each exploit backend owns one route extension section carrying its
+ * dynamically loaded kernel configuration.
  */
 enum class RouteKind(
     val wire: UInt,
     val token: String,
-    private val empty: RouteConfig,
-    private val builder: ((String) -> Long?) -> RouteConfig,
+    private val fieldNames: List<String>,
 ) {
-    TCP_ZEROCOPY(1u, "tcp_zerocopy", TcpConfig.EMPTY, { value -> TcpConfig.from(value) }),
-    SELECT_STACK(2u, "select_stack", SelectConfig.EMPTY, { value -> SelectConfig.from(value) }),
-    MULTICAST_WAITER(3u, "multicast_waiter", MulticastConfig.EMPTY, { value ->
-        MulticastConfig.from(value)
-    }),
+    DIRTY_FRAG(1u, "dirty_frag", DirtyFragRouteFields.keys),
+    CVE_2026_143466(2u, "cve_2026_143466", Uar143466RouteFields.keys),
     ;
 
-    fun emptyConfig(): RouteConfig = empty
+    fun emptyConfig(): RouteConfig = KeyValueRouteConfig(emptyMap())
 
-    fun buildConfig(value: (String) -> Long?): RouteConfig = builder(value)
+    fun buildConfig(value: (String) -> Long?): RouteConfig =
+        KeyValueRouteConfig.from(token, fieldNames, value)
 
     companion object {
-        fun fromToken(token: String?): RouteKind? = values().firstOrNull { it.token == token }
+        fun fromToken(token: String?): RouteKind? = entries.firstOrNull { it.token == token }
 
-        fun fromWire(wire: UInt): RouteKind? = values().firstOrNull { it.wire == wire }
+        fun fromWire(wire: UInt): RouteKind? = entries.firstOrNull { it.wire == wire }
     }
 }

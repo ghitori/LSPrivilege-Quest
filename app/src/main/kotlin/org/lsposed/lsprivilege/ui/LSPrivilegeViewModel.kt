@@ -1114,11 +1114,21 @@ class LSPrivilegeViewModel(
 
     private suspend fun refreshSnapshot() {
         val snapshot = withContext(Dispatchers.IO) { loadKernelSnapshot() }
-        /* Validate the resolved profile here so the run button can grey out. */
+        /* Validate the selected strategy/profile here so the run button can grey out. */
         val loaded = withContext(Dispatchers.IO) {
             val pair = snapshot.cpuPairs.getOrNull(snapshot.selectedCpuPair)
                 ?: return@withContext null
-            runCatching { profileController.load(snapshot.kernelRelease, pair) }.getOrNull()
+            val strategyId = snapshot.probeQueue
+                .firstOrNull { it.id == snapshot.selectedStrategyId }
+                ?.id
+                ?: snapshot.probeQueue.firstOrNull()?.id
+            if (strategyId != null) {
+                runCatching {
+                    repository.loadStrategyConfig(strategyId, snapshot.kernelRelease, pair)
+                }.getOrNull()
+            } else {
+                runCatching { profileController.load(snapshot.kernelRelease, pair) }.getOrNull()
+            }
         }
         kernelSnapshot = snapshot
         val effectiveCapabilities = when {

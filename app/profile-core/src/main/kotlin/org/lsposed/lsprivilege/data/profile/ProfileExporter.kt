@@ -95,7 +95,7 @@ object ProfileExporter {
             val descriptor = SchemaNormalizer.parse(parsed, StrategySource.BUILTIN_GENERIC, file)
                 ?: error("$file is not a valid schema v1/v2 strategy")
             require(descriptor.id == id) { "index/file strategy id mismatch for $file" }
-            val runtimeRelease = descriptor.match.unameExact ?: id
+            val runtimeRelease = descriptor.match.unameExact ?: descriptor.match.kernelVersion ?: id
             val merged = ProfileMerger.resolveMerged(
                 deviceRelease = runtimeRelease,
                 builtin = parsed,

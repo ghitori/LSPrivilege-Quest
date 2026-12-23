@@ -3,7 +3,6 @@
 
 #include <concepts>
 #include <cstdint>
-#include <string_view>
 #include <tuple>
 #include <utility>
 
@@ -15,43 +14,14 @@ namespace lsprivilege::session {
 }
 
 namespace lsprivilege::runtime::frontend {
-    /* Frontend ids and their failure reason. Availability is owned by
-     * component_catalog::frontend_available(), and the static_asserts below
-     * fail to compile if this declaration ever drifts from it.
-     *
-     * The root_child frontend is realized by session/root_child_frontend.*
-     * (handoff step) with the victim/handoff code below; the umh_forward
-     * frontend is realized by session/umh_forward_frontend.cpp on top of the
-     * shared platform MarkerGate (DirtyWrap supplies the protocol spec).
-     *
-     * Responsibility split (do not merge):
-     *   - child lifecycle boundary: session/victim_context.* + victim_process.*
-     *     (pipe ends, child pid, retire/release);
-     *   - root handoff / KernelSU manager verification: session/handoff_probe.*
-     *     (module visibility, ksu log, enforce poll).
-     * A future UMH frontend must not be bound to KernelSU. */
-
-    struct RootChildFrontend final {
-        static constexpr FrontendKind kind = FrontendKind::RootChild;
-        static constexpr std::string_view unavailable_reason = "";
+    struct DirectFrontend final {
+        static constexpr FrontendKind kind = FrontendKind::Direct;
     };
 
-    struct UmhForwardFrontend final {
-        static constexpr FrontendKind kind = FrontendKind::UmhForward;
-        static constexpr std::string_view unavailable_reason = "";
-    };
-
-    /* Declarations must match the catalog authority. */
-    static_assert(frontend_available(RootChildFrontend::kind));
-    static_assert(frontend_available(UmhForwardFrontend::kind));
+    static_assert(frontend_available(DirectFrontend::kind));
 } // namespace lsprivilege::runtime::frontend
 
 namespace lsprivilege::runtime {
-    /* Frontend contract, symmetric with BackendIdentity / BackendExecution
-     * (route/backend_contract.hpp): the declared identity, and the terminal
-     * step an *available* frontend provides (startup/handoff). Availability is
-     * owned by component_catalog::frontend_available(); neither level carries
-     * an available state. */
     template <class F>
     concept FrontendIdentity = requires {
         { F::kind } -> std::convertible_to<FrontendKind>;
@@ -64,9 +34,7 @@ namespace lsprivilege::runtime {
             { F::run(exploit_session, chain) } -> std::same_as<session::StageResult>;
         };
 
-    /* The declared registry; for_each keeps enumeration automatic as it grows. */
-    using FrontendIdentityList =
-        std::tuple<frontend::RootChildFrontend, frontend::UmhForwardFrontend>;
+    using FrontendIdentityList = std::tuple<frontend::DirectFrontend>;
 
     template <class Fn, class... Fs>
     constexpr void for_each_frontend(Fn &&fn, std::tuple<Fs...> *) {
@@ -79,8 +47,7 @@ namespace lsprivilege::runtime {
                           static_cast<FrontendIdentityList *>(nullptr));
     }
 
-    static_assert(FrontendIdentity<frontend::RootChildFrontend>);
-    static_assert(FrontendIdentity<frontend::UmhForwardFrontend>);
+    static_assert(FrontendIdentity<frontend::DirectFrontend>);
 } // namespace lsprivilege::runtime
 
 #endif

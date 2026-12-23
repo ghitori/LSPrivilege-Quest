@@ -18,16 +18,12 @@ class RunStateCodecTest {
     @Test
     fun `first in progress step wins`() {
         val steps = RunStateCodec.Steps.associateWith { RunStateCodec.Completed }.toMutableMap()
-        steps["w2a"] = RunStateCodec.InProgress
-        steps["w3a"] = RunStateCodec.InProgress
-        assertEquals("w2a", RunStateCodec.parseStuckStep(RunStateCodec.encode(steps, 2L)))
-    }
-
-    @Test
-    fun `w3 in progress round trips`() {
-        val steps = RunStateCodec.Steps.associateWith { RunStateCodec.Completed }.toMutableMap()
-        steps["w3b"] = RunStateCodec.InProgress
-        assertEquals("w3b", RunStateCodec.parseStuckStep(RunStateCodec.encode(steps, 3L)))
+        steps[RunStateCodec.Steps[0]] = RunStateCodec.InProgress
+        steps[RunStateCodec.Steps[1]] = RunStateCodec.InProgress
+        assertEquals(
+            RunStateCodec.Steps[0],
+            RunStateCodec.parseStuckStep(RunStateCodec.encode(steps, 2L)),
+        )
     }
 
     @Test

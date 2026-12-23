@@ -3,8 +3,8 @@ package org.lsposed.lsprivilege.shizuku
 import android.content.Context
 import android.os.Process
 import androidx.annotation.Keep
-import org.lsposed.lsprivilege.data.DirtyWrapArtifactException
-import org.lsposed.lsprivilege.data.DirtyWrapArtifactStager
+import org.lsposed.lsprivilege.data.ExploitArtifactException
+import org.lsposed.lsprivilege.data.ExploitArtifactStager
 import org.lsposed.lsprivilege.data.ManagerScanner
 import org.lsposed.lsprivilege.data.NativeProfileDocument
 import java.io.File
@@ -22,7 +22,21 @@ class LSPrivilegeUserService(private val context: Context) : ILSPrivilegeUserSer
         const val CleanSkipExitCode = 6
 
         fun failureExitCode(error: Throwable): Int =
-            if (error is DirtyWrapArtifactException) CleanSkipExitCode else 1
+            if (error is ExploitArtifactException) CleanSkipExitCode else 1
+
+        private fun prepareWorkDir(): File {
+            val candidates = listOf(
+                File("/data/local/tmp/lsprivilege-runtime"),
+                File("/data/local/tmp/lsprivilege-run-${Process.myPid()}"),
+            )
+            for (candidate in candidates) {
+                if (candidate.isDirectory && candidate.canWrite()) return candidate
+                if (!candidate.exists() && candidate.mkdirs() && candidate.canWrite()) {
+                    return candidate
+                }
+            }
+            throw IllegalStateException("cannot create Shizuku workDir")
+        }
     }
 
     override fun runExploit(
@@ -73,13 +87,11 @@ class LSPrivilegeUserService(private val context: Context) : ILSPrivilegeUserSer
                 val binary = File(context.applicationInfo.nativeLibraryDir, "liblsprivilege.so")
                 require(binary.isFile) { "missing LSPrivilege binary: ${binary.absolutePath}" }
 
-                val workDir = File("/data/local/tmp/lsprivilege").apply {
-                    require(isDirectory || mkdirs()) { "cannot create $absolutePath" }
-                }
+                val workDir = prepareWorkDir()
                 callback.onLog("<s> Shizuku ready: uid=${Process.myUid()} Seccomp=0")
                 callback.onLog("<s> kernel: $release")
-                if (DirtyWrapArtifactStager(context).stageIfNeeded(workDir, profileBlob)) {
-                    callback.onLog("<k> DirtyWrap artifacts staged in ${workDir.absolutePath}")
+                if (ExploitArtifactStager(context).stageIfNeeded(workDir, profileBlob)) {
+                    callback.onLog("<k> exploit artifacts staged in ${workDir.absolutePath}")
                 }
                 // Same resolution as the direct path: chosen manager first,
                 // then the built-ins. Native gets the path via LSPRIVILEGE_KSUD.

@@ -8,9 +8,8 @@ import org.lsposed.lsprivilege.data.component.FrontendKind
 import org.lsposed.lsprivilege.data.route.RouteKind
 
 /**
- * Normalizes HOCON documents carrying `schema_version = 1` (legacy exact
- * cve_2026_43499 profile) or `schema_version = 2` (multi-backend strategy with
- * declarative match rules) into a single [StrategyDescriptor] model.
+ * Normalizes HOCON documents carrying `schema_version = 2` (multi-backend
+ * strategy with declarative match rules) into a [StrategyDescriptor] model.
  */
 object SchemaNormalizer {
     const val MinSchemaVersion = 1
@@ -44,27 +43,8 @@ object SchemaNormalizer {
         source: StrategySource,
         sourceFile: String?,
     ): StrategyDescriptor? {
-        val release = (entry["release"] as? String)?.takeIf { it.isNotBlank() } ?: return null
-        val routeToken = entry["route"].asValueMap()?.keys?.firstOrNull { RouteKind.fromToken(it) != null }
-        val fallbackToken = entry["fallback"].asValueMap()?.get("to") as? String
-        return StrategyDescriptor(
-            schemaVersion = 1,
-            id = release,
-            title = release,
-            frontend = FrontendKind.RootChild,
-            backend = BackendKind.Cve2026_43499,
-            route = RouteKind.fromToken(routeToken),
-            fallbackRoute = RouteKind.fromToken(fallbackToken),
-            match = StrategyMatchRule(unameExact = release),
-            tier = StrategyTier.EXACT_VERIFIED,
-            priority = 100,
-            autoProbe = true,
-            stopChainOnDirty = true,
-            recommendShizuku = (entry["recommend_shizuku"] as? Number)?.toLong() == 1L,
-            source = source,
-            sourceFile = sourceFile,
-            rawProfile = entry,
-        )
+        // Legacy schema v1 profiles belonged to the removed PI-futex backend.
+        return null
     }
 
     private fun parseV2(
@@ -80,7 +60,7 @@ object SchemaNormalizer {
         val pipeline = entry["pipeline"].asValueMap()
         val backendToken = (pipeline?.get("backend") as? String)
             ?: (entry["backend"] as? String)
-            ?: BackendKind.Cve2026_43499.token
+            ?: BackendKind.DirtyFrag.token
         val backend = BackendKind.fromToken(backendToken) ?: return null
         val spec = BackendRegistry.specFor(backend)
 
@@ -111,7 +91,11 @@ object SchemaNormalizer {
 
         val strategyNode = entry["strategy"].asValueMap()
         val tier = StrategyTier.fromToken(strategyNode?.get("tier") as? String)
-            ?: if (match.unameExact != null) StrategyTier.EXACT_VERIFIED else StrategyTier.GENERIC
+            ?: if (match.unameExact != null || match.kernelVersion != null) {
+                StrategyTier.EXACT_VERIFIED
+            } else {
+                StrategyTier.GENERIC
+            }
         val priority = (strategyNode?.get("priority") as? Number)?.toInt()
             ?: if (tier == StrategyTier.EXACT_VERIFIED) 100 else 50
         val autoProbe = (strategyNode?.get("auto_probe") as? Boolean)
@@ -149,6 +133,7 @@ object SchemaNormalizer {
 
     private fun parseMatchRule(node: ValueMap): StrategyMatchRule = StrategyMatchRule(
         unameExact = (node["uname_exact"] as? String)?.takeIf { it.isNotBlank() },
+        kernelVersion = (node["kernel_version"] as? String)?.takeIf { it.isNotBlank() },
         kernels = parseKernelRanges(node),
         sdkMin = (node["sdk_min"] as? Number)?.toInt(),
         sdkMax = (node["sdk_max"] as? Number)?.toInt(),

@@ -61,7 +61,6 @@ import androidx.compose.ui.unit.sp
 import org.lsposed.lsprivilege.R
 import org.lsposed.lsprivilege.data.ManagerScanner
 import org.lsposed.lsprivilege.data.profile.BackendCapabilities
-import org.lsposed.lsprivilege.data.profile.Cve2026_43499Spec
 import org.lsposed.lsprivilege.domain.model.CpuPair
 import org.lsposed.lsprivilege.domain.model.ExecutionFieldValue
 import org.lsposed.lsprivilege.domain.model.ProfileConfig

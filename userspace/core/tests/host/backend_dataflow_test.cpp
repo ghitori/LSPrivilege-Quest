@@ -1,152 +1,54 @@
-/*
- * Host data-flow test: drive the real cve_2026_43499 backend and root_child
- * frontend through Pipeline::run with the attack primitives stubbed. The
- * stage sequence, retries, chain rounds and handoff all execute unchanged; the
- * script decides the verify/probe outcomes.
- */
+/* Host test for the new backend dataflow: session-owned dynamic config is
+ * read from the decoded profile and route selection maps to the direct path. */
 
-#include "host_attack_script.hpp"
-
-#include "route/pipeline.hpp"
-#include "session/backend/cve_2026_43499_backend.hpp"
+#include "profile/model.h"
+#include "route/component_catalog.hpp"
+#include "route/orchestrator.hpp"
+#include "session/backend/cve_2026_143466/engine_params.h"
+#include "session/backend/dirty_frag/engine_params.h"
 #include "session/exploit_session.hpp"
-#include "session/root_child_frontend.hpp"
 
+#include <cassert>
 #include <cstdio>
-#include <cstdint>
+#include <cstring>
 
-namespace {
-    using lsprivilege::host::script;
+using namespace lsprivilege;
 
-    void reset_script() {
-        auto &s = script();
-        s = lsprivilege::host::HostAttackScript{};
-        s.spawn_default = {4242, 0xffff888000001000ULL};
-    }
+int32_t main(void) {
+    profile::kernel_offsets decoded{};
+    decoded.uname_r = "5.10.240-g55be3759aea4";
+    decoded.route = profile::kRouteDirtyFrag;
+    decoded.dirty_frag.vendor_target_index = 2;
+    decoded.dirty_frag.hook_target_index = 1;
+    decoded.dirty_frag.patch_retry_limit = 7;
+    decoded.dirty_frag.patch_retry_delay_us = 1234;
+    decoded.dirty_frag.marker_timeout_ms = 5000;
+    decoded.dirty_frag.trigger_delay_us = 250000;
+    decoded.uar143466.sock_rfree_jt = 0xffffffc00943fd88ULL;
+    decoded.uar143466.selinux_state = 0xffffffc00a942198ULL;
+    decoded.uar143466.uds_order = 3;
+    decoded.uar143466.event_mm_page_alloc = 221;
 
-    int32_t count_calls(const char *name) {
-        int32_t n = 0;
-        for (const auto &call : script().calls) {
-            if (call == name) ++n;
-        }
-        return n;
-    }
+    auto &session = session::g_exploit_session;
+    session.active_offsets = &decoded;
+    assert(lspriv_dirty_frag_cfg()->vendor_target_index == 2);
+    assert(DF_CFG(patch_retry_limit) == 7);
+    assert(KP_SELINUX_STATE == 0xffffffc00a942198ULL);
+    assert(KP_UDS_ORDER == 3);
+    assert(KP_EVENT_MM_PAGE_ALLOC == 221);
 
-    bool expect(bool condition, const char *message) {
-        if (!condition) std::printf("FAIL: %s\n", message);
-        return condition;
-    }
+    const runtime::ComponentSelection direct_dirty_frag{
+        runtime::FrontendKind::Direct, runtime::BackendKind::DirtyFrag,
+        runtime::MiddlewareKind::DirtyFrag};
+    assert(runtime::selection_supported(direct_dirty_frag));
+    const runtime::ComponentSelection direct_uar{
+        runtime::FrontendKind::Direct, runtime::BackendKind::Cve2026_143466,
+        runtime::MiddlewareKind::Cve2026_143466};
+    assert(runtime::selection_supported(direct_uar));
+    assert(!runtime::selection_supported(
+        {runtime::FrontendKind::Direct, runtime::BackendKind::DirtyFrag,
+         runtime::MiddlewareKind::Cve2026_143466}));
 
-    lsprivilege::runtime::RunResult run_once(bool force_attack = true) {
-        lsprivilege::profile::kernel_offsets decoded{};
-        decoded.meta.kernel_major = 6;
-        decoded.execution.w1_attempts = 3;
-        decoded.execution.w1_scratch_repair_attempts = 1;
-        decoded.execution.w2_attempts = 4;
-        decoded.execution.w3_chain_rounds = 2;
-        decoded.execution.w3_attempts = 3;
-        lsprivilege::session::g_exploit_session.profile =
-                lsprivilege::profile::TargetProfile::from(&decoded);
-        return lsprivilege::runtime::Pipeline<
-            lsprivilege::session::frontend::RootChildPolicy,
-            lsprivilege::session::backend::Cve2026_43499Policy,
-            lsprivilege::route::SelectPolicy>::run(
-            lsprivilege::session::g_exploit_session, decoded, nullptr,
-            force_attack);
-    }
-
-    bool test_happy_path() {
-        reset_script();
-        const auto result = run_once();
-        bool ok = true;
-        ok &= expect(result.code == lsprivilege::runtime::RunCode::Completed,
-                     "happy: pipeline should complete");
-        ok &= expect(result.stage == lsprivilege::runtime::RunStage::Frontend,
-                     "happy: terminal stage is the frontend");
-        ok &= expect(count_calls("spawn") == 1, "happy: exactly one victim spawn");
-        ok &= expect(count_calls("verify_w2") >= 1, "happy: W2 verified");
-        ok &= expect(count_calls("verify_seccomp") >= 1, "happy: W3 seccomp verified");
-        ok &= expect(count_calls("route") >= 1, "happy: at least one route write");
-        return ok;
-    }
-
-    bool test_w2_retry_until_success() {
-        reset_script();
-        script().verify_w2 = {0, 0, 1};
-        const auto result = run_once();
-        bool ok = true;
-        ok &= expect(result.code == lsprivilege::runtime::RunCode::Completed,
-                     "retry: pipeline completes after late W2 success");
-        /* First attempt verifies once; the second attempt verifies before and
-         * after the write, where the queued success lands. */
-        ok &= expect(count_calls("verify_w2") == 3, "retry: verify_w2 called 3 times");
-        ok &= expect(count_calls("spawn") == 1, "retry: same child retried, not respawned");
-        return ok;
-    }
-
-    bool test_w2_exhausts_attempts() {
-        reset_script();
-        script().verify_w2_default = 0;
-        const auto result = run_once();
-        const uint32_t attempts =
-                lsprivilege::session::g_exploit_session.profile.w2_attempts();
-        bool ok = true;
-        ok &= expect(result.code == lsprivilege::runtime::RunCode::Failed,
-                     "exhaust: pipeline fails");
-        ok &= expect(result.stage == lsprivilege::runtime::RunStage::Backend,
-                     "exhaust: failure is in the backend");
-        ok &= expect(count_calls("verify_w2") >= static_cast<int32_t>(attempts),
-                     "exhaust: verify_w2 ran at least w2_attempts times");
-        return ok;
-    }
-
-    bool test_selinux_retry_then_w2() {
-        reset_script();
-        script().verify_selinux = {0, 1};
-        const auto result = run_once();
-        bool ok = true;
-        ok &= expect(result.code == lsprivilege::runtime::RunCode::Completed,
-                     "selinux: pipeline completes");
-        ok &= expect(count_calls("verify_selinux") == 2,
-                     "selinux: verify_selinux retried twice");
-        return ok;
-    }
-    bool test_root_owned_skips_unforced() {
-        reset_script();
-        script().root_owned = true;
-        const auto result = run_once(false);
-        bool ok = true;
-        ok &= expect(result.code == lsprivilege::runtime::RunCode::DiagnosticStop,
-                     "rooted: unforced run stops diagnostically");
-        ok &= expect(count_calls("spawn") == 0, "rooted: no victim spawned");
-        ok &= expect(count_calls("route") == 0, "rooted: no route write");
-        return ok;
-    }
-
-    bool test_root_owned_forced_continues() {
-        reset_script();
-        script().root_owned = true;
-        const auto result = run_once(true);
-        bool ok = true;
-        ok &= expect(result.code == lsprivilege::runtime::RunCode::Completed,
-                     "rooted: forced run completes");
-        ok &= expect(count_calls("spawn") == 1,
-                     "rooted: forced run spawns the victim");
-        return ok;
-    }
-} // namespace
-
-int main() {
-    bool ok = true;
-    ok &= test_happy_path();
-    ok &= test_w2_retry_until_success();
-    ok &= test_w2_exhausts_attempts();
-    ok &= test_selinux_retry_then_w2();
-    ok &= test_root_owned_skips_unforced();
-    ok &= test_root_owned_forced_continues();
-    if (ok) {
-        std::puts("backend_dataflow_test: ok");
-        return 0;
-    }
-    return 1;
+    puts("backend_dataflow_test: ok");
+    return 0;
 }

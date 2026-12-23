@@ -115,6 +115,13 @@ interface LSPrivilegeRepository {
     /** Single authority for loading, editing and exporting profile config. */
     fun profileController(): ProfileConfigController
 
+    /** Resolves a bundled/user strategy descriptor by id for the current device. */
+    suspend fun loadStrategyConfig(
+        strategyId: String?,
+        deviceRelease: String,
+        pair: CpuPair?,
+    ): ProfileConfig? = null
+
     suspend fun debugSettings(): DebugSettings
 
     fun setDebugExportEnabled(enabled: Boolean)

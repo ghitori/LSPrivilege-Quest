@@ -7,18 +7,11 @@
 
 using namespace lsprivilege;
 
-/* Cross-language agreement anchor: the canonical (token, wire) set. The Kotlin
- * RouteCatalogAgreementTest asserts the same list; drift on either side fails
- * its own test. */
 int32_t main(void) {
-    struct Row {
-        const char *token;
-        uint8_t wire;
-    };
+    struct Row { const char *token; uint8_t wire; };
     const Row expected[] = {
-        {"tcp_zerocopy", 1},
-        {"select_stack", 2},
-        {"multicast_waiter", 3},
+        {"dirty_frag", 1},
+        {"cve_2026_143466", 2},
     };
     assert(std::size(profile::kRouteCatalog) == std::size(expected));
     for (size_t i = 0; i < std::size(expected); i++) {

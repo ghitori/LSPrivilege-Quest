@@ -31,59 +31,11 @@ import subprocess
 import sys
 
 TARGETS = [
-    ("owner_thread", [
-        "lsprivilege::race::owner_thread(void*)",
-        "owner_thread(void*)",
-    ]),
-    ("waiter_thread", [
-        "lsprivilege::race::waiter_thread(void*)",
-        "waiter_thread(void*)",
-    ]),
-    ("consumer_thread", [
-        "lsprivilege::race::consumer_thread(void*)",
-        "consumer_thread(void*)",
-    ]),
-    ("run_main_route_threads", [
-        "lsprivilege::race::run_main_route_threads(lsprivilege::memory::WriteRequest const&)",
-        "lsprivilege::race::run_main_route_threads(lsprivilege::memory::WriteRequest const*)",
-        "run_main_route_threads(lsprivilege::memory::WriteRequest const&)",
-        "run_main_route_threads(lsprivilege::memory::WriteRequest const*)",
-        "run_main_route_threads(lsprivilege::WriteRequest const*)",
-    ]),
-    ("do_kernel5_fake_lock_route", [
-        "lsprivilege::route::do_kernel5_fake_lock_route(lsprivilege::memory::WriteRequest const*)",
-        "do_kernel5_fake_lock_route(lsprivilege::memory::WriteRequest const*)",
-        "do_kernel5_fake_lock_route(lsprivilege::WriteRequest const*)",
-    ]),
-    ("do_one_write", [
-        "bool lsprivilege::session::backend::Cve2026_43499Policy::attack_write<lsprivilege::route::MulticastPolicy>(lsprivilege::session::ExploitSession&, lsprivilege::memory::WriteRequest const&, char const*)",
-        "bool lsprivilege::session::backend::Cve2026_43499Policy::attack_write<lsprivilege::route::SelectPolicy>(lsprivilege::session::ExploitSession&, lsprivilege::memory::WriteRequest const&, char const*)",
-        "bool lsprivilege::session::backend::Cve2026_43499Policy::attack_write<lsprivilege::route::TcpPolicy>(lsprivilege::session::ExploitSession&, lsprivilege::memory::WriteRequest const&, char const*)",
-        "lsprivilege::session::backend::Cve2026_43499Policy::attack_write<lsprivilege::route::MulticastPolicy>(lsprivilege::session::ExploitSession&, lsprivilege::memory::WriteRequest const&, char const*)",
-        "lsprivilege::session::backend::Cve2026_43499Policy::attack_write<lsprivilege::route::SelectPolicy>(lsprivilege::session::ExploitSession&, lsprivilege::memory::WriteRequest const&, char const*)",
-        "lsprivilege::session::backend::Cve2026_43499Policy::attack_write<lsprivilege::route::TcpPolicy>(lsprivilege::session::ExploitSession&, lsprivilege::memory::WriteRequest const&, char const*)",
-        "lsprivilege::session::backend::Cve2026_43499Policy::attack_write(lsprivilege::session::ExploitSession&, lsprivilege::memory::WriteRequest const&, char const*)",
-        "lsprivilege::session::backend::Cve2026_43499Policy::attack_write(lsprivilege::session::ExploitSession const&, lsprivilege::memory::WriteRequest const&, char const*)",
-        "lsprivilege::session::ExploitProcedure::attack_write(lsprivilege::memory::WriteRequest const&, char const*)",
-        "lsprivilege::session::ExploitProcedure::attack_write(lsprivilege::memory::WriteRequest const*, char const*)",
-        "lsprivilege::attack::do_one_write(lsprivilege::memory::WriteRequest const*, char const*)",
-        "lsprivilege::ops::do_one_write(lsprivilege::WriteRequest const*, char const*)",
-        "do_one_write(lsprivilege::memory::WriteRequest const*, char const*)",
-        "do_one_write(lsprivilege::WriteRequest const*, char const*)",
-    ]),
-    ("dirtywrap_procedure_run", [
-        "lsprivilege::session::backend::dirtywrap::DirtyWrapProcedure::run(lsprivilege::session::ExploitSession&, lsprivilege::profile::kernel_offsets const&, char const*, bool, lsprivilege::session::backend::dirtywrap::DirtyWrapConfig const&)",
-    ]),
-    ("ktls_page_cache_writer_write", [
-        "lsprivilege::session::backend::dirtywrap::KtlsPageCacheWriter::write(lsprivilege::session::backend::dirtywrap::WriteRequest const&, unsigned int)",
-    ]),
-    ("patch_transaction_disarm", [
-        "lsprivilege::session::backend::dirtywrap::PatchTransaction::disarm()",
-    ]),
-    # The resident multicast waiter's owner/waiter workers were removed when the
-    # 5.15 route became one-shot (1b453871); do_kernel5_fake_lock_route below is
-    # the multicast attack entry point now. Keeping the old entries made every
-    # run MISSING/FAIL.
+    ("dirty_frag_run", ["lspriv_dirty_frag_run"]),
+    ("dirty_frag_patch_file_cbc", ["patch_file_cbc"]),
+    ("dirty_frag_read_vendor_content", ["read_vendor_content"]),
+    ("uar143466_run", ["lspriv_uar143466_run"]),
+    ("uar143466_root_via_ptrace", ["root_via_ptrace"]),
 ]
 
 CURRENT_NS = "lsprivilege::"

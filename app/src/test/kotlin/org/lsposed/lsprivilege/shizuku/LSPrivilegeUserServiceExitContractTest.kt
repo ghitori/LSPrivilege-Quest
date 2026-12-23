@@ -2,7 +2,7 @@ package org.lsposed.lsprivilege.shizuku
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import org.lsposed.lsprivilege.data.DirtyWrapArtifactException
+import org.lsposed.lsprivilege.data.ExploitArtifactException
 import java.io.IOException
 
 class LSPrivilegeUserServiceExitContractTest {
@@ -12,7 +12,7 @@ class LSPrivilegeUserServiceExitContractTest {
         assertEquals(
             6,
             LSPrivilegeUserService.failureExitCode(
-                DirtyWrapArtifactException("missing DirtyWrap asset"),
+                ExploitArtifactException("missing exploit asset"),
             ),
         )
         assertEquals(1, LSPrivilegeUserService.failureExitCode(IOException("other error")))

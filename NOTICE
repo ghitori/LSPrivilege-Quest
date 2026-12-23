@@ -1,20 +1,11 @@
 LSPrivilege NOTICE
 
-DirtyWrap backend provenance
+Dirty Frag (CVE-2026-43284):
+  DFRoot research and reference implementation: https://github.com/diabl0w/DFRoot
+  Bundled quest3su ksud: https://github.com/ghitori/quest3su_kernel_module
 
-DirtyWrap research and proof-of-concept credit:
-  Juan Agustin Niccolini (@agusnicco)
-  https://agus.red/DirtyWrap
+UAR (CVE-2026-143466):
+  Reference exploit research and RebirthRoot integration reference.
 
-Additional research and integration reference:
-  HoneyWhiteCloud DirtyWrap-Android
-  DFRoot and DWRoot credits are acknowledged for related prior research.
-
-This repository's DirtyWrap backend (cve_2026_145930) is an independent
-clean-room implementation written from a functional specification. No upstream
-DirtyWrap, DirtyWrap-Android, DFRoot, or DWRoot source code or prebuilt
-artifacts are vendored in this repository.
-
-Files under kernel/cve_2026_145930 remain licensed under GPL-2.0-only under the
-existing kernel license (kernel/LICENSE). All other parts of the repository
-remain licensed under GPL-3.0-or-later (LICENSE).
+The bundled user-space and kernel artifacts are included for the supported Quest 3 profile.
+Files under kernel/ are licensed under GPL-2.0-only (kernel/LICENSE); all other parts remain GPL-3.0-or-later (LICENSE).

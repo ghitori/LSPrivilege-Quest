@@ -8,7 +8,6 @@ import org.lsposed.lsprivilege.data.component.BackendKind
 import org.lsposed.lsprivilege.data.component.FrontendKind
 import org.lsposed.lsprivilege.data.profile.BackendRegistry
 import org.lsposed.lsprivilege.data.profile.CpuPairView
-import org.lsposed.lsprivilege.data.profile.Cve2026_43499Spec
 import org.lsposed.lsprivilege.data.profile.ProfileMerger
 import org.lsposed.lsprivilege.data.profile.ProfileResolver
 import org.lsposed.lsprivilege.data.profile.SchemaNormalizer
@@ -68,6 +67,12 @@ internal class AndroidProfileConfigController(
     }
 
     /** Loads a normalized v1/v2 [StrategyDescriptor] (including generic strategies without fixed release). */
+    override suspend fun loadForStrategy(
+        descriptor: StrategyDescriptor,
+        deviceRelease: String,
+        pair: CpuPair?,
+    ): ProfileConfig = loadStrategy(descriptor, deviceRelease, pair)
+
     fun loadStrategy(
         descriptor: StrategyDescriptor,
         deviceRelease: String,
@@ -123,7 +128,7 @@ internal class AndroidProfileConfigController(
         val pipeline = full["pipeline"].asValueMap()
         val backend = explicitDescriptor?.backend ?: BackendKind.fromToken(
             (pipeline?.get("backend") as? String) ?: (full["backend"] as? String),
-        ) ?: BackendKind.Cve2026_43499
+        ) ?: BackendKind.DirtyFrag
         val spec = BackendRegistry.specFor(backend)
         val frontend = explicitDescriptor?.frontend ?: FrontendKind.fromToken(
             (pipeline?.get("frontend") as? String) ?: (full["frontend"] as? String),
@@ -131,24 +136,12 @@ internal class AndroidProfileConfigController(
         val route = explicitDescriptor?.route?.token ?: routeNameOf(full)
         val fallbackTo = explicitDescriptor?.fallbackRoute?.token ?: fallbackTargetOf(full)
 
-        val invalidPaths = if (backend == BackendKind.Cve2026_43499) {
-            validateProfileFields(full, route, fallbackTo) +
-                ProfileResolver.validateMerged(full, route, fallbackTo).mapTo(mutableSetOf()) { it.fieldPath }
-        } else {
-            ProfileResolver.validateMerged(full, route, fallbackTo).mapTo(mutableSetOf()) { it.fieldPath }
-        }
+        val invalidPaths = ProfileResolver.validateMerged(full, route, fallbackTo)
+            .mapTo(mutableSetOf()) { it.fieldPath }
         materializeInvalidPaths(full, invalidPaths)
-        val complete = if (backend == BackendKind.Cve2026_43499) {
-            completeProfileFields(full, route, fallbackTo)
-        } else {
-            full
-        }
+        val complete = full
         val roots = buildTree(complete, "", baseline, advanced)
-        val nativeDoc = if (backend == BackendKind.Cve2026_43499) {
-            buildNativeDocument(deviceRelease, full)
-        } else {
-            null
-        }
+        val nativeDoc: Profile? = null
         val nativeBytes = nativeDoc?.toBinary() ?: explicitDescriptor?.let { desc ->
             NativeProfileDocument.fromStrategy(
                 descriptor = desc,

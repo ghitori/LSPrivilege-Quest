@@ -67,6 +67,9 @@ private data class ParsedKernelRange(
  */
 data class StrategyMatchRule(
     val unameExact: String? = null,
+    /** Matches the numeric kernel release prefix (major.minor[.patch]),
+     * ignoring the `-g...` local version/build suffix. */
+    val kernelVersion: String? = null,
     val kernels: List<KernelRange> = emptyList(),
     val sdkMin: Int? = null,
     val sdkMax: Int? = null,
@@ -75,18 +78,34 @@ data class StrategyMatchRule(
     val any: Boolean = false,
 ) {
     fun evaluate(facts: DeviceFacts): MatchOutcome {
-        if (unameExact != null) {
-            return if (facts.unameRelease == unameExact) {
-                MatchOutcome.Matched("exact uname match")
-            } else {
-                MatchOutcome.Rejected("uname mismatch")
-            }
+        if (unameExact != null && facts.unameRelease != unameExact) {
+            return MatchOutcome.Rejected("uname mismatch")
         }
-        val declared = kernels.isNotEmpty() || sdkMin != null || sdkMax != null ||
-            securityPatchMax != null || excludeBrands.isNotEmpty() || any
+        if (unameExact != null) {
+            return MatchOutcome.Matched("exact uname match")
+        }
+        val declared = kernelVersion != null || kernels.isNotEmpty() || sdkMin != null ||
+            sdkMax != null || securityPatchMax != null || excludeBrands.isNotEmpty() || any
         if (!declared) return MatchOutcome.Rejected("empty match rule")
 
         val reasons = mutableListOf<String>()
+        if (kernelVersion != null) {
+            val wanted = kernelVersion.trim().trimStart('v')
+            if (!Regex("""^\d+\.\d+(?:\.\d+)?$""").matches(wanted)) {
+                return MatchOutcome.Rejected("invalid kernel_version")
+            }
+            val actual = Regex("""^v?(\d+\.\d+(?:\.\d+)?)""")
+                .find(facts.unameRelease.trim())?.groupValues?.get(1)
+                ?: return MatchOutcome.Rejected("kernel version unknown")
+            val wantedParts = wanted.split('.')
+            val actualParts = actual.split('.')
+            val matched = actualParts.size >= wantedParts.size &&
+                wantedParts.indices.all { actualParts[it] == wantedParts[it] }
+            if (!matched) {
+                return MatchOutcome.Rejected("kernel $actual != $wanted")
+            }
+            reasons += "kernel=$actual"
+        }
         if (kernels.isNotEmpty()) {
             val parsedRanges = ArrayList<ParsedKernelRange>(kernels.size)
             for (range in kernels) {

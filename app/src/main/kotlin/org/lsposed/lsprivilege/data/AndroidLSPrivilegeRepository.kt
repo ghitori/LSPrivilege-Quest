@@ -14,7 +14,6 @@ import org.lsposed.lsprivilege.data.ota.OtaPayloadExtractor
 import org.lsposed.lsprivilege.data.component.BackendKind
 import org.lsposed.lsprivilege.data.profile.BackendCapabilities
 import org.lsposed.lsprivilege.data.profile.BackendRegistry
-import org.lsposed.lsprivilege.data.profile.Cve2026_43499Spec
 import org.lsposed.lsprivilege.data.profile.DeviceFacts
 import org.lsposed.lsprivilege.data.profile.ProbeOrchestrator
 import org.lsposed.lsprivilege.data.profile.ProbeOutcome
@@ -112,7 +111,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
     private val offsetsFile get() = File(filesDir, OffsetsFileName)
     private val builtinProfiles = BuiltinProfileCatalog(appContext)
     private val assetConfigLoader = AssetConfigLoader(appContext)
-    private val dirtyWrapArtifactStager = DirtyWrapArtifactStager(appContext)
+    private val artifactStager = ExploitArtifactStager(appContext)
     private val userProfileStore = UserProfileStore(
         directory = File(filesDir, UserProfilesDirectoryName),
         assetLoader = assetConfigLoader,
@@ -205,7 +204,10 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
             )
         }
         val dirtyRecord = activeDirtyBootRecord()
-        val exactMatch = isKernelSupported()
+        val exactMatch = isKernelSupported() ||
+            queue.any {
+                it.isRunnable && it.descriptor.tier == StrategyTier.EXACT_VERIFIED
+            }
         val hasGenericMatch = queue.any { it.descriptor.tier != StrategyTier.EXACT_VERIFIED }
         val supportState = when {
             dirtyRecord != null -> SupportState.DIRTY_REBOOT_REQUIRED
@@ -380,6 +382,18 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
         }
 
     override fun profileController(): ProfileConfigController = profileController
+
+    override suspend fun loadStrategyConfig(
+        strategyId: String?,
+        deviceRelease: String,
+        pair: CpuPair?,
+    ): ProfileConfig? {
+        if (strategyId.isNullOrBlank()) return null
+        val descriptor = (builtinProfiles.strategyDescriptors() +
+            userProfileStore.strategyDescriptors()).firstOrNull { it.id == strategyId }
+            ?: return null
+        return profileController.loadStrategy(descriptor, deviceRelease, pair)
+    }
 
     /* debug-ui: preferences for the hidden debug screen. */
     override suspend fun debugSettings(): DebugSettings = DebugSettings(
@@ -690,11 +704,12 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
         }
         val profileBlob = profileController.nativeDocument(config)
         val backendSpec = BackendRegistry.specFor(
-            descriptor?.backend ?: org.lsposed.lsprivilege.data.component.BackendKind.Cve2026_43499,
+            descriptor?.backend ?: BackendKind.DirtyFrag,
         )
         val strategyId = descriptor?.id ?: config.profileId
+        val useShizukuEffective = useShizuku && backendSpec.kind != BackendKind.DirtyFrag
 
-        if (!useShizuku) {
+        if (!useShizukuEffective) {
             return runExploitBinary(
                 pair = pair,
                 binaryName = "liblsprivilege.so",
@@ -757,7 +772,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
     private val runStateLock = Any()
     private var runSteps: LinkedHashMap<String, String> = LinkedHashMap()
     private var runBackendToken: String =
-        org.lsposed.lsprivilege.data.component.BackendKind.Cve2026_43499.token
+        BackendKind.DirtyFrag.token
     private var runStrategyId: String? = null
 
     private fun persistRunStateLocked() {
@@ -778,7 +793,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
 
     private fun resetRunState(
         steps: List<String> = RunStateCodec.Steps,
-        backendToken: String = org.lsposed.lsprivilege.data.component.BackendKind.Cve2026_43499.token,
+        backendToken: String = BackendKind.DirtyFrag.token,
         strategyId: String? = null,
     ) = synchronized(runStateLock) {
         runBackendToken = backendToken
@@ -944,10 +959,10 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
             }
             dumpRuntimeProfile(onLog, writeSidecar, release, pair, resolvedBlob)
             try {
-                if (dirtyWrapArtifactStager.stageIfNeeded(workDir, backendKind, resolvedBlob)) {
-                    onLog("<k> DirtyWrap artifacts staged in ${workDir.absolutePath}")
+                if (artifactStager.stageIfNeeded(workDir, backendKind, resolvedBlob)) {
+                    onLog("<k> exploit artifacts staged in ${workDir.absolutePath}")
                 }
-            } catch (error: DirtyWrapArtifactException) {
+            } catch (error: ExploitArtifactException) {
                 onLog("<s> error: ${error.message}")
                 return CleanSkipExitCode
             }
@@ -999,6 +1014,13 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
                 }
             onLog("<b> starting native: ${binary.absolutePath}")
             resetRunState(runSteps, backendToken, strategyId)
+            val xfrmSession: DirtyFragXfrmSession? = if (backendKind == BackendKind.DirtyFrag) {
+                DirtyFragXfrmSession.start(appContext, workDir).also {
+                    onLog("<k> Dirty Frag XFRM transform active")
+                }
+            } else {
+                null
+            }
             try {
                 val nativeCode = runProcess(
                     command,
@@ -1011,6 +1033,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
                 onLog("<b> native exited code=$nativeCode")
                 nativeCode
             } finally {
+                xfrmSession?.close()
                 withContext(Dispatchers.IO) {
                     tailer.interrupt()
                     tailer.join(1000)

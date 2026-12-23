@@ -1,27 +1,13 @@
 package org.lsposed.lsprivilege.data
 
-import org.lsposed.lsprivilege.data.route.MulticastConfig
-import org.lsposed.lsprivilege.data.route.MulticastGeometry
 import org.lsposed.lsprivilege.data.route.RouteKind
-import org.lsposed.lsprivilege.data.route.SelectConfig
-
-/** Read-only multicast waiter geometry, mirroring native `MulticastWaiterLayout`. */
-internal data class MulticastWaiterLayout(
-    val waiterOffset: Int?,
-    val bufferSize: UInt?,
-    val taskOffset: UInt?,
-    val lockOffset: UInt?,
-)
-
-/** Read-only select-stack geometry, mirroring native `SelectStackLayout`. */
-internal data class SelectStackLayout(val waiterShift: Int?, val compactWaiter: Boolean)
 
 /**
  * Single authority for one fully resolved profile.
  *
- * The semantic identity (route enum, capabilities, layout views) lives here,
- * while [NativeProfileDocument] remains the v2 codec so the verified byte
- * layout stays authoritative.
+ * The semantic identity (route enum, capabilities) lives here, while
+ * [NativeProfileDocument] remains the v2 codec so the verified byte layout
+ * stays authoritative.
  */
 internal data class Profile(
     val document: NativeProfileDocument,
@@ -38,31 +24,13 @@ internal data class Profile(
     val fallback: RouteKind? get() = RouteKind.fromWire(document.fallbackRoute)
     val kernelMajor: UInt get() = document.kernelMajor
     val cred: CredTemplate get() = document.cred
-    val multicast: MulticastGeometry
-        get() = (document.routeConfig as? MulticastConfig)?.geometry
-            ?: MulticastGeometry(null, null, null, null)
     val execution: ExecutionTuning get() = document.execution
-    val compactWaiter: Boolean get() = (document.compactWaiter?.toInt() ?: 0) != 0
-    val pselectWaiterShift: Int?
-        get() = (document.routeConfig as? SelectConfig)?.waiterShift
     val mmStructSz: UInt? get() = document.mmStructSz
 
     fun supports(candidate: RouteKind): Boolean = route == candidate
 
-    fun hasCompactWaiter(): Boolean = compactWaiter
-
     /** mm_struct stride; a missing or zero value uses [fallback]. */
     fun mmStructStride(fallback: UInt): UInt = mmStructSz?.takeIf { it != 0u } ?: fallback
-
-    fun multicastLayout(): MulticastWaiterLayout = MulticastWaiterLayout(
-        waiterOffset = multicast.waiterOff,
-        bufferSize = multicast.bufferSize,
-        taskOffset = multicast.taskOffset,
-        lockOffset = multicast.lockOffset,
-    )
-
-    fun selectStackLayout(): SelectStackLayout =
-        SelectStackLayout(waiterShift = pselectWaiterShift, compactWaiter = compactWaiter)
 
     fun toBinary(): ByteArray = document.toBinary()
 

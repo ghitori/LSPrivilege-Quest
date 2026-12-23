@@ -2,16 +2,16 @@ package org.lsposed.lsprivilege.data
 
 import org.lsposed.lsprivilege.data.component.BackendKind
 import org.lsposed.lsprivilege.data.profile.BackendRegistry
-import org.lsposed.lsprivilege.data.profile.Cve2026_43499Spec
+import org.lsposed.lsprivilege.data.profile.DirtyFragSpec
 
 /**
  * Encoding/decoding for the attack step status file written by the app while a
  * native run reports steps over stdio. Parameterized by backend step list so
- * non-43499 backends report and recover their own step sequences cleanly.
+ * each backend reports and recovers its own step sequence cleanly.
  */
 object RunStateCodec {
-    /** Default step list for the cve_2026_43499 backend. */
-    val Steps: List<String> = Cve2026_43499Spec.runSteps
+    /** Default step list for the Dirty Frag backend. */
+    val Steps: List<String> = DirtyFragSpec.runSteps
 
     const val NotStarted = "not_start"
     const val InProgress = "in_progress"
@@ -20,7 +20,7 @@ object RunStateCodec {
     fun initial(
         updatedAt: Long,
         steps: List<String> = Steps,
-        backend: String = BackendKind.Cve2026_43499.token,
+        backend: String = BackendKind.DirtyFrag.token,
         strategyId: String? = null,
     ): String = encode(
         steps = steps.associateWith { NotStarted },
@@ -32,7 +32,7 @@ object RunStateCodec {
     fun encode(
         steps: Map<String, String>,
         updatedAt: Long,
-        backend: String = BackendKind.Cve2026_43499.token,
+        backend: String = BackendKind.DirtyFrag.token,
         strategyId: String? = null,
     ): String = buildString {
         append("{\n")

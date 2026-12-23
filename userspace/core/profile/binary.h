@@ -28,22 +28,18 @@
 namespace lsprivilege::binary_profile {
     inline constexpr uint32_t kMagic = 0x0D000721u;
     inline constexpr uint16_t kVersion = 2u;
-    /* Known component ids. The full catalog is decoded here; selection validity
-     * is enforced by component_catalog/orchestrator (cve_2026_64560 remains
-     * known-but-unavailable, and DirtyWrap accepts only middleware 0). */
-    inline constexpr uint16_t kFrontendRootChild = 1u;
-    inline constexpr uint16_t kFrontendUmhForward = 2u;
-    inline constexpr uint16_t kBackendCve202643499 = 1u;
-    inline constexpr uint16_t kBackendCve20264560 = 2u;
-    inline constexpr uint16_t kBackendCve2026145930 = 3u;
+    /* Known component ids. Selection validity is enforced by the component
+     * catalogue/orchestrator. */
+    inline constexpr uint16_t kFrontendDirect = 1u;
+    inline constexpr uint16_t kBackendDirtyFrag = 1u;
+    inline constexpr uint16_t kBackendCve2026143466 = 2u;
 
     [[nodiscard]] constexpr bool frontend_known(uint16_t id) noexcept {
-        return id == kFrontendRootChild || id == kFrontendUmhForward;
+        return id == kFrontendDirect;
     }
 
     [[nodiscard]] constexpr bool backend_known(uint16_t id) noexcept {
-        return id == kBackendCve202643499 || id == kBackendCve20264560 ||
-               id == kBackendCve2026145930;
+        return id == kBackendDirtyFrag || id == kBackendCve2026143466;
     }
 
     /* Component selection as decoded from the transport. v2 fills the single

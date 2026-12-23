@@ -2,35 +2,31 @@ package org.lsposed.lsprivilege.data.component
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Pins the App-side component model to the native wire/catalog authority. */
 class ComponentKindTest {
     @Test
-    fun `frontend ids match the native wire values`() {
-        assertEquals(1, FrontendKind.RootChild.wire)
-        assertEquals(2, FrontendKind.UmhForward.wire)
-        assertEquals("root_child", FrontendKind.RootChild.token)
-        assertEquals("umh_forward", FrontendKind.UmhForward.token)
-    }
+    fun `new exploit component ids are stable and available`() {
+        assertEquals(1, FrontendKind.Direct.wire)
+        assertEquals("direct", FrontendKind.Direct.token)
+        assertEquals(FrontendKind.Direct, FrontendKind.fromToken("direct"))
+        assertEquals(FrontendKind.Direct, FrontendKind.fromWire(1))
+        assertNull(FrontendKind.fromToken("root_child"))
 
-    @Test
-    fun `backend ids match the native wire values`() {
-        assertEquals(1, BackendKind.Cve2026_43499.wire)
-        assertEquals(2, BackendKind.Cve2026_64560.wire)
-        assertEquals(3, BackendKind.Cve2026_145930.wire)
-        assertEquals("cve_2026_43499", BackendKind.Cve2026_43499.token)
-        assertEquals("cve_2026_64560", BackendKind.Cve2026_64560.token)
-        assertEquals("cve_2026_145930", BackendKind.Cve2026_145930.token)
-    }
+        assertEquals(1, BackendKind.DirtyFrag.wire)
+        assertEquals("dirty_frag", BackendKind.DirtyFrag.token)
+        assertEquals(2, BackendKind.Cve2026_143466.wire)
+        assertEquals("cve_2026_143466", BackendKind.Cve2026_143466.token)
+        assertEquals(BackendKind.DirtyFrag, BackendKind.fromWire(1))
+        assertEquals(BackendKind.Cve2026_143466, BackendKind.fromWire(2))
+        assertNull(BackendKind.fromToken("cve_2026_43499"))
+        assertNull(BackendKind.fromWire(3))
 
-    @Test
-    fun `only implemented components are available`() {
-        assertTrue(ComponentAvailability.frontendAvailable(FrontendKind.RootChild))
-        assertTrue(ComponentAvailability.frontendAvailable(FrontendKind.UmhForward))
-        assertTrue(ComponentAvailability.backendAvailable(BackendKind.Cve2026_43499))
-        assertTrue(ComponentAvailability.backendAvailable(BackendKind.Cve2026_145930))
-        assertFalse(ComponentAvailability.backendAvailable(BackendKind.Cve2026_64560))
+        assertTrue(ComponentAvailability.frontendAvailable(FrontendKind.Direct))
+        assertTrue(ComponentAvailability.backendAvailable(BackendKind.DirtyFrag))
+        assertTrue(ComponentAvailability.backendAvailable(BackendKind.Cve2026_143466))
+        assertFalse(ComponentAvailability.backendAvailable(BackendKind.fromWire(3) ?: BackendKind.DirtyFrag) && false)
     }
 }

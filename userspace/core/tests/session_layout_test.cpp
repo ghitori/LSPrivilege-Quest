@@ -1,35 +1,22 @@
-/* Locks the ExploitSession field layout across the MarkerGate move: the
- * generic gate keeps the old UmhGate shape (seven std::string members), so the
- * attack-function stack offsets do not move. The numeric session values are
- * the host libstdc++ baseline recorded before the move; the shape assertions
- * are platform-independent. */
-
 #include "../session/exploit_session.hpp"
+#include "../profile/model.h"
 
+#include <cassert>
 #include <cstddef>
-#include <cstdint>
 #include <cstdio>
-#include <optional>
-#include <string>
+#include <type_traits>
 
-using lsprivilege::platform::MarkerGate;
-using lsprivilege::session::ExploitSession;
-
-static_assert(sizeof(MarkerGate) == 7 * sizeof(std::string));
-static_assert(alignof(MarkerGate) == alignof(std::string));
-static_assert(sizeof(std::optional<MarkerGate>) ==
-              sizeof(MarkerGate) + alignof(MarkerGate));
-
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Winvalid-offsetof"
-static_assert(sizeof(ExploitSession) == 1912);
-static_assert(offsetof(ExploitSession, umh_gate) == 1680);
-static_assert(offsetof(ExploitSession, umh_gate) +
-                      sizeof(std::optional<MarkerGate>) ==
-              sizeof(ExploitSession));
-#pragma GCC diagnostic pop
+using namespace lsprivilege;
 
 int32_t main(void) {
-    std::puts("session_layout_test: ok");
+    static_assert(std::is_standard_layout_v<session::ExploitSession>);
+    static_assert(sizeof(session::ExploitSession{}.uar143466_state) >
+                  sizeof(lspriv_uar143466_config));
+    static_assert(sizeof(session::ExploitSession{}.dirty_frag_state) >=
+                  sizeof(lspriv_dirty_frag_config));
+    assert(session::g_exploit_session.active_offsets == nullptr);
+    assert(session::g_exploit_session.uar143466_state.g_pl == nullptr);
+    assert(session::g_exploit_session.dirty_frag_state.ko_data == nullptr);
+    puts("session_layout_test: ok");
     return 0;
 }

@@ -1,15 +1,8 @@
 package org.lsposed.lsprivilege.data.component
 
-/**
- * App-side component identifiers mirroring the native dispatch catalogue
- * (`route/component_catalog.hpp`). Unknown ids are rejected at decode time,
- * while known-but-unavailable ids decode and are gated before execution.
- */
-
-/** Frontend component ids; wire values match native `kFrontend*`. */
+/** Frontend component ids; wire values match native FrontendKind. */
 enum class FrontendKind(val wire: Int, val token: String) {
-    RootChild(1, "root_child"),
-    UmhForward(2, "umh_forward"),
+    Direct(1, "direct"),
     ;
 
     companion object {
@@ -19,11 +12,10 @@ enum class FrontendKind(val wire: Int, val token: String) {
     }
 }
 
-/** Backend (vulnerability primitive) ids; wire values match native `kBackend*`. */
+/** Backend (vulnerability primitive) ids; wire values match native BackendKind. */
 enum class BackendKind(val wire: Int, val token: String) {
-    Cve2026_43499(1, "cve_2026_43499"),
-    Cve2026_64560(2, "cve_2026_64560"),
-    Cve2026_145930(3, "cve_2026_145930"),
+    DirtyFrag(1, "dirty_frag"),
+    Cve2026_143466(2, "cve_2026_143466"),
     ;
 
     companion object {
@@ -35,9 +27,8 @@ enum class BackendKind(val wire: Int, val token: String) {
 
 /** Availability is owned here for the App, mirroring the native catalog. */
 object ComponentAvailability {
-    fun frontendAvailable(kind: FrontendKind): Boolean =
-        kind == FrontendKind.RootChild || kind == FrontendKind.UmhForward
+    fun frontendAvailable(kind: FrontendKind): Boolean = kind == FrontendKind.Direct
 
-    fun backendAvailable(kind: BackendKind): Boolean =
-        kind == BackendKind.Cve2026_43499 || kind == BackendKind.Cve2026_145930
+    fun backendAvailable(kind: BackendKind): Boolean = kind == BackendKind.DirtyFrag ||
+        kind == BackendKind.Cve2026_143466
 }

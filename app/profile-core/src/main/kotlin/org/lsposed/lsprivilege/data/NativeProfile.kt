@@ -39,8 +39,8 @@ data class NativeProfileDocument(
     val safeMode: UInt,
     /** Route-specific configuration; never part of the shared schema. */
     val routeConfig: RouteConfig,
-    val frontendKind: UShort = FrontendRootChild,
-    val backendKind: UShort = BackendCve202643499,
+    val frontendKind: UShort = FrontendDirect,
+    val backendKind: UShort = BackendDirtyFrag,
     /** Backend-owned extension sections (e.g. `backend.<name>`) for non-43499 backends. */
     val extraSections: List<WireSection> = emptyList(),
 ) {
@@ -92,80 +92,6 @@ data class NativeProfileDocument(
                 ),
             ),
         )
-        if (backendKind == BackendCve202643499) {
-            add(Section("task_struct", taskEntries()))
-            add(Section("cred", credEntries()))
-            add(Section("offset", offsetEntries()))
-            kernelSection()?.let(::add)
-            add(
-                Section(
-                    "execution.recommended_cpus",
-                    listOf(
-                        "main" to execution.recommendedMainCpu.toULong(),
-                        "consumer" to execution.recommendedConsumerCpu.toULong(),
-                    ),
-                ),
-            )
-            add(
-                Section(
-                    "execution.heap",
-                    listOf(
-                        "prepare_max_attempts" to execution.heapPrepareMaxAttempts.toULong(),
-                        "prepare_timeout_ms" to execution.heapPrepareTimeoutMs.toULong(),
-                        "kernelsnitch_timeout_ms" to execution.heapKernelsnitchTimeoutMs.toULong(),
-                    ),
-                ),
-            )
-            add(
-                Section(
-                    "execution.race",
-                    listOf(
-                        "route_wait_ms" to execution.raceRouteWaitMs.toULong(),
-                        "route_done_timeout_ms" to execution.raceRouteDoneTimeoutMs.toULong(),
-                        "setup_settle_us" to execution.raceSetupSettleUs.toULong(),
-                        "state_poll_interval_us" to execution.raceStatePollIntervalUs.toULong(),
-                    ),
-                ),
-            )
-            add(
-                Section(
-                    "execution.stages",
-                    listOf(
-                        "w1_attempts" to execution.w1Attempts.toULong(),
-                        "w1_settle_us" to execution.w1SettleUs.toULong(),
-                        "w1_scratch_repair_attempts" to execution.w1ScratchRepairAttempts.toULong(),
-                        "w2_attempts" to execution.w2Attempts.toULong(),
-                        "w2_settle_us" to execution.w2SettleUs.toULong(),
-                        "w3_chain_rounds" to execution.w3ChainRounds.toULong(),
-                        "w3_attempts" to execution.w3Attempts.toULong(),
-                        "w3_settle_us" to execution.w3SettleUs.toULong(),
-                    ),
-                ),
-            )
-        }
-        add(
-            Section(
-                "execution.handoff",
-                listOf(
-                    "pre_dispatch_settle_ms" to execution.handoffPreDispatchSettleMs.toULong(),
-                    "module_poll_attempts" to execution.handoffModulePollAttempts.toULong(),
-                    "module_poll_interval_ms" to execution.handoffModulePollIntervalMs.toULong(),
-                    "enforce_poll_attempts" to execution.handoffEnforcePollAttempts.toULong(),
-                    "enforce_poll_interval_ms" to execution.handoffEnforcePollIntervalMs.toULong(),
-                ),
-            ),
-        )
-        if (backendKind == BackendCve202643499) {
-            add(
-                Section(
-                    "execution.consumer",
-                    listOf(
-                        "max_calls" to execution.consumerMaxCalls.toULong(),
-                        "burst_calls" to execution.consumerBurstCalls.toULong(),
-                    ),
-                ),
-            )
-        }
         routeSection()?.let(::add)
         for (extra in extraSections) {
             if (extra.entries.isNotEmpty()) {
@@ -246,11 +172,9 @@ data class NativeProfileDocument(
         /** Wire v2 container version (object sections). */
         const val Version: UShort = 2u
 
-        private const val FrontendRootChild: UShort = 1u
-        private const val FrontendUmhForward: UShort = 2u
-        private const val BackendCve202643499: UShort = 1u
-        private const val BackendCve20264560: UShort = 2u
-        private const val BackendCve2026145930: UShort = 3u
+        private const val FrontendDirect: UShort = 1u
+        private const val BackendDirtyFrag: UShort = 1u
+        private const val BackendCve2026143466: UShort = 2u
         private const val HeaderSize = 16
         private const val Reserved: UShort = 0u
 
@@ -313,15 +237,11 @@ data class NativeProfileDocument(
             val frontend = buffer.short.toUShort()
             val backend = buffer.short.toUShort()
             val middleware = buffer.short.toUShort()
-            /* Unknown ids are rejected here; the reserved cve_2026_64560 id
-             * decodes and is gated by the catalog/orchestrator. 43499 requires
-             * a real route, while DirtyWrap requires middleware 0 (no PI
-             * middleware). */
             if (FrontendKind.fromWire(frontend.toInt()) == null) return null
             if (BackendKind.fromWire(backend.toInt()) == null) return null
-            val kind = RouteKind.fromWire(middleware.toUInt())
-            if (backend == BackendCve202643499 && kind == null) return null
-            if (backend == BackendCve2026145930 && middleware.toUInt() != 0u) return null
+            val kind = RouteKind.fromWire(middleware.toUInt()) ?: return null
+            if (backend == BackendDirtyFrag && kind != RouteKind.DIRTY_FRAG) return null
+            if (backend == BackendCve2026143466 && kind != RouteKind.CVE_2026_143466) return null
             val releaseLength = buffer.short.toInt() and 0xffff
             buffer.short // reserved
             if (buffer.remaining() < releaseLength + 2) return null
@@ -330,7 +250,7 @@ data class NativeProfileDocument(
             val release = String(releaseBytes, Charsets.UTF_8)
 
             val builder = Builder(release, kind, frontend, backend)
-            val activeRoute = kind?.let { routeSectionName(it.wire) } ?: ""
+            val activeRoute = routeSectionName(kind.wire)
             val sectionCount = buffer.short.toInt() and 0xffff
             repeat(sectionCount) {
                 if (buffer.remaining() < 1) return null
@@ -486,8 +406,8 @@ data class NativeProfileDocument(
         private class Builder(
             private val release: String,
             private val routeKind: RouteKind?,
-            private val frontendKind: UShort = FrontendRootChild,
-            private val backendKind: UShort = BackendCve202643499,
+            private val frontendKind: UShort = FrontendDirect,
+            private val backendKind: UShort = BackendDirtyFrag,
         ) {
             private var metaKernelMajor = 0u
             private var metaRecommendShizuku = 0u
@@ -647,13 +567,8 @@ data class NativeProfileDocument(
                     }
 
                     else -> if (section.startsWith("backend.")) {
-                        val accepted = backendKind != BackendCve2026145930 ||
-                            (section == DirtyWrapBackendSection &&
-                                key in DirtyWrapWireKeys)
-                        if (accepted) {
-                            extraBySection.getOrPut(section) { mutableListOf() }
-                                .add(key to raw)
-                        }
+                        extraBySection.getOrPut(section) { mutableListOf() }
+                            .add(key to raw)
                     }
                 }
             }
@@ -685,13 +600,9 @@ data class NativeProfileDocument(
 
 private data class Section(val name: String, val entries: List<Pair<String, ULong>>)
 
-private const val DirtyWrapBackendSection = "backend.cve_2026_145930"
-private val DirtyWrapWireKeys = setOf("trigger_timeout_ms", "helper_timeout_ms")
-
 private fun routeSectionName(route: UInt): String = when (RouteKind.fromWire(route)) {
-    RouteKind.TCP_ZEROCOPY -> "route.tcp_zerocopy"
-    RouteKind.SELECT_STACK -> "route.select_stack"
-    RouteKind.MULTICAST_WAITER -> "route.multicast_waiter"
+    RouteKind.DIRTY_FRAG -> "route.dirty_frag"
+    RouteKind.CVE_2026_143466 -> "route.cve_2026_143466"
     null -> ""
 }
 

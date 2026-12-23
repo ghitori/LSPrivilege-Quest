@@ -2,6 +2,7 @@ package org.lsposed.lsprivilege.domain.repository
 
 import org.lsposed.lsprivilege.domain.model.CpuPair
 import org.lsposed.lsprivilege.domain.model.ProfileConfig
+import org.lsposed.lsprivilege.data.profile.StrategyDescriptor
 
 /**
  * Single authority for profile configuration: loads the built-in, imported and
@@ -11,6 +12,13 @@ import org.lsposed.lsprivilege.domain.model.ProfileConfig
 interface ProfileConfigController {
     /** Resolves builtin + imported + overrides into the controller model. */
     suspend fun load(release: String, pair: CpuPair): ProfileConfig
+
+    /** Resolves one schema v2 strategy descriptor (dynamic exploit profile). */
+    suspend fun loadForStrategy(
+        descriptor: StrategyDescriptor,
+        deviceRelease: String,
+        pair: CpuPair?,
+    ): ProfileConfig = load(deviceRelease, pair ?: CpuPair(0, 1))
 
     /** Persists general (execution tuning) edits and returns the new config. */
     suspend fun updateGeneral(

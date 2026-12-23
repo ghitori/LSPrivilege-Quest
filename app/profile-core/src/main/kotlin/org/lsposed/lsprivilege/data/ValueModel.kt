@@ -53,8 +53,22 @@ fun Map<String, Any?>.getValueAt(path: String): Any? {
     return node
 }
 
+/** Parses decimal or 0x-prefixed unsigned integers, preserving raw 64-bit
+ * bits through Long (a value above Long.MAX_VALUE maps to its bit pattern). */
+fun parseU64Value(value: Any?): ULong? = when (value) {
+    is Number -> value.toLong().toULong()
+    is String -> {
+        val text = value.trim()
+        when {
+            text.startsWith("0x", ignoreCase = true) -> text.substring(2).toULongOrNull(16)
+            else -> text.toULongOrNull() ?: text.toLongOrNull()?.toULong()
+        }
+    }
+    else -> null
+}
+
 fun Map<String, Any?>.getLongAt(path: String): Long? =
-    (getValueAt(path) as? Number)?.toLong()
+    parseU64Value(getValueAt(path))?.toLong()
 
 fun MutableMap<String, Any?>.setValueAt(path: String, value: Any?) {
     val segments = path.split('.')

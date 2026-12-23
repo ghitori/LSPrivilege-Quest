@@ -3,7 +3,7 @@ package org.lsposed.lsprivilege.domain.model
 import org.lsposed.lsprivilege.data.component.BackendKind
 import org.lsposed.lsprivilege.data.component.FrontendKind
 import org.lsposed.lsprivilege.data.profile.BackendCapabilities
-import org.lsposed.lsprivilege.data.profile.Cve2026_43499Spec
+import org.lsposed.lsprivilege.data.profile.DirtyFragSpec
 import org.lsposed.lsprivilege.data.profile.StrategyCandidate
 import org.lsposed.lsprivilege.data.profile.StrategySource
 import org.lsposed.lsprivilege.data.profile.StrategyTier
@@ -164,14 +164,14 @@ data class ProfileConfig(
     /** Stable profile/strategy identifier (equals `release` for v1 exact profiles). */
     val profileId: String = release,
     val schemaVersion: Int = 1,
-    val backend: String = BackendKind.Cve2026_43499.token,
-    val frontend: String = FrontendKind.RootChild.token,
+    val backend: String = BackendKind.DirtyFrag.token,
+    val frontend: String = FrontendKind.Direct.token,
     val allowedRoutes: List<String> = Routes,
-    val capabilities: BackendCapabilities = Cve2026_43499Spec.capabilities,
+    val capabilities: BackendCapabilities = DirtyFragSpec.capabilities,
 ) {
     companion object {
         /** Routes a profile may declare ("" is the inference fallback). */
-        val Routes = listOf("tcp_zerocopy", "select_stack", "multicast_waiter")
+        val Routes = listOf("dirty_frag", "cve_2026_143466")
 
         /**
          * Route-independent execution tuning paths the general editor always
@@ -179,30 +179,7 @@ data class ProfileConfig(
          * resolved profile for the active route (plus its fallback), so a
          * profile never shows another route's knobs.
          */
-        val GeneralPaths = listOf(
-            "execution.selected_cpus.main",
-            "execution.selected_cpus.consumer",
-            "execution.heap.prepare_max_attempts",
-            "execution.heap.prepare_timeout_ms",
-            "execution.heap.kernelsnitch_timeout_ms",
-            "execution.race.route_wait_ms",
-            "execution.race.route_done_timeout_ms",
-            "execution.race.setup_settle_us",
-            "execution.race.state_poll_interval_us",
-            "execution.stages.w1_attempts",
-            "execution.stages.w1_settle_us",
-            "execution.stages.w1_scratch_repair_attempts",
-            "execution.stages.w2_attempts",
-            "execution.stages.w2_settle_us",
-            "execution.stages.w3_chain_rounds",
-            "execution.stages.w3_attempts",
-            "execution.stages.w3_settle_us",
-            "execution.handoff.pre_dispatch_settle_ms",
-            "execution.handoff.module_poll_attempts",
-            "execution.handoff.module_poll_interval_ms",
-            "execution.handoff.enforce_poll_attempts",
-            "execution.handoff.enforce_poll_interval_ms",
-        )
+        val GeneralPaths = emptyList<String>()
     }
 }
 

@@ -11,16 +11,6 @@
 #include <optional>
 
 namespace lsprivilege::runtime {
-    /* Pipeline terminal outcome (Batch 4 review P3). Completed = the selected
-     * pipeline ran to the end; DiagnosticStop = a stage decided the objective
-     * was already met and stopped early (e.g. KernelSU already rooted);
-     * CleanSkip = the backend rejected preflight before any kernel write;
-     * CleanFailure = the backend failed after clean recovery; Failed = a stage
-     * failed or violated its terminal contract; Rejected = no catalogued
-     * combination owns the selection. `stage` names the last stage that
-     * produced the outcome. Cleanup state is owned by the stages/session and is
-     * deliberately not part of this result: the pipeline only reports what its
-     * stages actually produced. */
     enum class RunCode {
         Completed,
         DiagnosticStop,
@@ -41,16 +31,12 @@ namespace lsprivilege::runtime {
         RunStage stage = RunStage::None;
     };
 
-    /* Compile-time catalogue check for one pipeline instantiation. */
     template <class Frontend, class Backend, class Middleware>
     [[nodiscard]] constexpr bool pipeline_catalogued() noexcept {
         return combination_supported(
             ComponentSelection{Frontend::kind, Backend::kind, Middleware::kind});
     }
 
-    /* Backend outcomes that stop the pipeline; Continue is the only backend
-     * result that hands the chain to the frontend. CleanSkip/CleanFailure are
-     * backend-only and reach RunCode only through this mapping. */
     [[nodiscard]] constexpr std::optional<RunResult> pipeline_backend_result(
             session::StageResult result) noexcept {
         switch (result) {
@@ -68,8 +54,6 @@ namespace lsprivilege::runtime {
         return RunResult{.code = RunCode::Failed, .stage = RunStage::Backend};
     }
 
-    /* The frontend step is terminal: Done completes the run and every other
-     * result, including the backend-only clean codes, is a failure. */
     [[nodiscard]] constexpr RunResult pipeline_frontend_result(
             session::StageResult result) noexcept {
         switch (result) {
@@ -84,11 +68,6 @@ namespace lsprivilege::runtime {
         return RunResult{.code = RunCode::Failed, .stage = RunStage::Frontend};
     }
 
-    /* Batch 4 pipeline composition. The type fixes one catalogued combination:
-     * instantiating it for an uncatalogued tuple fails the static_assert, and
-     * run() is the only execution entry, so the catalogue, the orchestrator
-     * dispatch (component_catalog::dispatch_target) and this template cannot
-     * drift apart. */
     template <class Frontend, class Backend, class Middleware>
     struct Pipeline final {
         static constexpr FrontendKind frontend = Frontend::kind;
@@ -104,15 +83,10 @@ namespace lsprivilege::runtime {
         static_assert(BackendExecution<Backend, Middleware>,
                       "backend must satisfy the execution contract for this middleware");
 
-        /* The full-combination dispatch target; the orchestrator asserts each
-         * case against it. */
         static constexpr DispatchTarget target =
                 dispatch_target_of(Frontend::kind, Backend::kind, Middleware::kind);
         static_assert(target != DispatchTarget::None);
 
-        /* Backend steps first (Continue hands the chain on), then the frontend
-         * handoff. Middleware hooks are direct static calls on the middleware
-         * policy; no vtable or indirect dispatch enters the path. */
         [[nodiscard]] static RunResult run(session::ExploitSession &exploit_session,
                                            const profile::kernel_offsets &decoded,
                                            const char *debug_dir, bool force_attack) {
