@@ -14,6 +14,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.lsposed.lsprivilege.BuildConfig
 import java.io.File
 
 /** Covers the platform-facing scan(): package enumeration, self/system
@@ -54,7 +55,7 @@ class ManagerScannerScanTest {
         install("com.example.no-ksud", system = false, ksud = false)
         install("com.android.settings", system = true, ksud = false)
 
-        val result = ManagerScanner.scan(pm, "org.lsposed.lsprivilege")
+        val result = ManagerScanner.scan(pm, BuildConfig.APPLICATION_ID)
         // User apps without libksud/libapd stay visible for the show-all section.
         assertEquals(
             listOf("me.bmax.apatch", "me.weishu.kernelsu", "com.example.no-ksud"),
@@ -69,14 +70,14 @@ class ManagerScannerScanTest {
 
     @Test
     fun `scan drops the self package even if it ships libksud`() {
-        install("org.lsposed.lsprivilege", system = false, ksud = true)
-        assertTrue(ManagerScanner.scan(pm, "org.lsposed.lsprivilege").isEmpty())
+        install(BuildConfig.APPLICATION_ID, system = false, ksud = true)
+        assertTrue(ManagerScanner.scan(pm, BuildConfig.APPLICATION_ID).isEmpty())
     }
 
     @Test
     fun `scan reports hasKsud false when the lib dir is empty`() {
         install("com.example.bare", system = false, ksud = false)
-        val result = ManagerScanner.scan(pm, "org.lsposed.lsprivilege")
+        val result = ManagerScanner.scan(pm, BuildConfig.APPLICATION_ID)
         assertEquals(1, result.size)
         assertFalse(result[0].hasKsud)
         assertFalse(result[0].builtin)
@@ -101,7 +102,7 @@ class ManagerScannerScanTest {
     @Test
     fun `scan detects Nova ksud under a randomized library name`() {
         val dir = installNovaWithRenamedKsud("com.sukisu.nova")
-        val result = ManagerScanner.scan(pm, "org.lsposed.lsprivilege")
+        val result = ManagerScanner.scan(pm, BuildConfig.APPLICATION_ID)
         assertEquals(1, result.size)
         assertTrue(result[0].hasKsud)
         assertTrue(result[0].builtin)
@@ -114,7 +115,7 @@ class ManagerScannerScanTest {
     @Test
     fun `scan detects Nova PR ksud under a randomized library name`() {
         val dir = installNovaWithRenamedKsud("com.sukisu.nova.pr")
-        val result = ManagerScanner.scan(pm, "org.lsposed.lsprivilege")
+        val result = ManagerScanner.scan(pm, BuildConfig.APPLICATION_ID)
         assertEquals(1, result.size)
         assertTrue(result[0].hasKsud)
         assertTrue(result[0].builtin)
@@ -150,7 +151,7 @@ class ManagerScannerScanTest {
                 }
             },
         )
-        val result = ManagerScanner.scan(pm, "org.lsposed.lsprivilege")
+        val result = ManagerScanner.scan(pm, BuildConfig.APPLICATION_ID)
         assertEquals(1, result.size)
         assertFalse(result[0].hasKsud)
         assertEquals(null, ManagerScanner.findDaemonBinary("com.example.fakenova", dir.absolutePath))
