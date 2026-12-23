@@ -1,14 +1,12 @@
-# LSPrivilege
+# LSPrivilege-Quest
 
 [English](README.md)
 
-LSPrivilege 是一款面向 Android 的模块化内核临时提权工具，用于在支持的内核上获取临时 root 并交接给 KernelSU、APatch 等 root 管理器。所有与内核相关的地址、偏移、slab 几何、trace 事件 ID、XFRM 参数和重试/触发时序都在运行时从 HOCON 配置解析为 PRIV1 v2 二进制段加载，原生程序中不包含编译期目标地址。
+LSPrivilege-Quest 是一款面向 Quest 的模块化内核临时提权工具，用于在支持的内核上获取临时 root 并交接给 KernelSU。所有与内核相关的地址、偏移、slab 几何、trace 事件 ID、XFRM 参数和重试/触发时序都在运行时从 HOCON 配置解析为 PRIV1 v2 二进制段加载，原生程序中不包含编译期目标地址。
 
-## Issue 维护规则
+## 声明
 
-- **不接受单独的设备支持请求。** 请求新增设备、内核或配置，询问支持时间线，或使用当前漏洞已修复的内核的问题可能直接关闭为 not planned。
-- 设备失败报告需要提供目标内核，以及从该设备 OTA/镜像解析出的配置。请附设备型号、系统版本、完整 `uname -r`、解析结果和相关失败日志。
-- 提交前请搜索 [open/closed issues](https://github.com/LSPosed/LSPrivilege/issues?q=is%3Aissue)。
+该项目目前仅维护 Quest 3 / Quest 3S（未经测试）设备，其他设备请参考[原项目 LSPrivilege](https://github.com/LSPosed/LSPrivilege)。
 
 ## 漏洞后端
 
@@ -21,11 +19,11 @@ LSPrivilege 是一款面向 Android 的模块化内核临时提权工具，用�
 
 ## 使用方式
 
-1. 安装 root 管理器 APK，例如 [KernelSU](https://github.com/tiann/KernelSU)、[SukiSU Ultra](https://github.com/SukiSU-Ultra/SukiSU-Ultra)、[BakaSU/ReSukiSU](https://github.com/Baka-SU/BakaSU)、[KowSU](https://github.com/KOWX712/KernelSU) 或 [APatch](https://github.com/bmax121/APatch)。
-2. 安装并打开 LSPrivilege APK。
+1. 安装 [KernelSU](https://github.com/tiann/KernelSU) 项目提供的 APK（目前仅支持 KernelSU 项目）。
+2. 安装并打开 LSPrivilege-Quest APK。
 3. 选择利用方案（或保持自动），点击 **执行**。
 
-Dirty Frag 从 App UID 运行，不需要 Shizuku。CVE-2026-143466 需要具备 tracefs 访问权限的 shell UID 进程；请启用 Shizuku，通过 ADB 启动并在 LSPrivilege 状态卡片中授权。
+Dirty Frag 从 App UID 运行，不需要 Shizuku。CVE-2026-143466 需要具备 tracefs 访问权限的 shell UID 进程；请启用 Shizuku，通过 ADB 启动并在 LSPrivilege-Quest 状态卡片中授权。
 
 ## 添加内核配置
 
@@ -70,9 +68,11 @@ build/extract/release/lsprivilege-extract boot.img --xbl-config xbl_config.img -
 ## 参考
 
 - [原生核心说明](userspace/core/README.md) 与 [添加组件](docs/development/adding-a-component.md)
+- [交接说明](docs/development/HANDOVER.md)
 
 ## 致谢与许可
 
 - [`kernel/`](kernel/README.md) 下文件采用 [GPL-2.0-only](kernel/LICENSE)。
 - 其余仓库代码采用 [GPL-3.0-or-later](LICENSE)。
-- Dirty Frag（CVE-2026-43284）基于 diabl0w/DFRoot；集成 `ksud` 来自 ghitori/quest3su_kernel_module；UAR 漏洞利用移植自 CVE-2026-143466 参考研究与 RebirthRoot。
+- Dirty Frag（CVE-2026-43284）基于 [diabl0w/DFRoot](https://github.com/diabl0w/DFRoot)。
+- UAR（CVE-2026-143466）基于 [RebirthRoot](https://github.com/xplicit-dev/RebirthRoot)。

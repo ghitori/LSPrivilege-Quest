@@ -1,14 +1,12 @@
-# LSPrivilege
+# LSPrivilege-Quest
 
 [中文](README_ZH.md)
 
-LSPrivilege is an Android kernel privilege-escalation app for gaining temporary root on supported kernels and handing off to a root manager such as KernelSU or APatch. Kernel-dependent addresses, offsets, slab geometry, event IDs and route tuning are loaded at runtime from HOCON profiles resolved into PRIV1 v2 binary sections; the native runtime contains no compiled-in target addresses.
+LSPrivilege-Quest is an Quest kernel privilege-escalation app for gaining temporary root on supported kernels and handing off to KernelSU. Kernel-dependent addresses, offsets, slab geometry, event IDs and route tuning are loaded at runtime from HOCON profiles resolved into PRIV1 v2 binary sections; the native runtime contains no compiled-in target addresses.
 
-## Issue maintenance rules
+## Scope
 
-- **Standalone device support requests are out of scope.** Requests to add a device, kernel, or profile, questions about support timelines, and requests for kernels that have patched the vulnerability used by the current exploit may be closed as not planned.
-- Device-specific failure reports require an in-scope kernel and a profile parsed from that device's OTA/image. Include your device model, OS/build version, full `uname -r` output, parsing result, and relevant failure logs.
-- Search [open and closed issues](https://github.com/LSPosed/LSPrivilege/issues?q=is%3Aissue) before filing.
+This fork currently maintains Quest 3 / Quest 3S (untested) devices only. For other devices, please refer to the [original LSPrivilege project](https://github.com/LSPosed/LSPrivilege).
 
 ## Backends
 
@@ -21,11 +19,11 @@ Both backends carry their complete kernel configuration in their own PRIV1 v2 ro
 
 ## Use the app
 
-1. Install a root manager APK from [KernelSU](https://github.com/tiann/KernelSU), [SukiSU Ultra](https://github.com/SukiSU-Ultra/SukiSU-Ultra), [BakaSU/ReSukiSU](https://github.com/Baka-SU/BakaSU), [KowSU](https://github.com/KOWX712/KernelSU), or [APatch](https://github.com/bmax121/APatch).
-2. Install the LSPrivilege APK and open it.
+1. Install the APK provided by the [KernelSU](https://github.com/tiann/KernelSU) project (only the KernelSU project is supported).
+2. Install the LSPrivilege-Quest APK and open it.
 3. Choose the strategy (or leave automatic), then tap **Run**.
 
-Dirty Frag runs from the app UID and needs no Shizuku. CVE-2026-143466 requires a shell-UID process with tracefs access; enable Shizuku, start it over ADB, and grant access from LSPrivilege's status card.
+Dirty Frag runs from the app UID and needs no Shizuku. CVE-2026-143466 requires a shell-UID process with tracefs access; enable Shizuku, start it over ADB, and grant access from LSPrivilege-Quest's status card.
 
 ## Add a kernel profile
 
@@ -70,10 +68,12 @@ build/extract/release/lsprivilege-extract boot.img --xbl-config xbl_config.img -
 ## Reference
 
 - [Native core](userspace/core/README.md) and [adding a component](docs/development/adding-a-component.md)
+- [Handover guide](docs/development/HANDOVER.md)
 - Profile values and schema live in the app assets and profile-core codec.
 
 ## Credits and license
 
 - Files under [`kernel/`](kernel/README.md) are licensed under [GPL-2.0-only](kernel/LICENSE).
 - All other parts of this repository are licensed under [GPL-3.0-or-later](LICENSE).
-- Dirty Frag (CVE-2026-43284) is based on diabl0w/DFRoot; integrated `ksud` comes from ghitori/quest3su_kernel_module; the UAR exploit is ported from the CVE-2026-143466 reference research and RebirthRoot.
+- Dirty Frag (CVE-2026-43284) is based on [diabl0w/DFRoot](https://github.com/diabl0w/DFRoot).
+- UAR (CVE-2026-143466) is based on [RebirthRoot](https://github.com/xplicit-dev/RebirthRoot).
