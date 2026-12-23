@@ -13,9 +13,9 @@ LSPrivilege-Quest 是一款面向 Quest 的模块化内核临时提权工具，�
 | 后端 | 漏洞 | 匹配方式 | 说明 |
 |---|---|---|---|
 | `dirty_frag` | CVE-2026-43284 | `kernel_version = "5.10.240"` 匹配；exploit 本体按内核版本系列匹配 | 篡改 page cache，触发厂商模块加载，再通过与内核大版本号绑定的内置 `ksud late-load --kmi <kmi>` 交接。需要由 App UID 创建 XFRM ESP-in-UDP transform。 |
-| `cve_2026_143466` | CVE-2026-143466 | `uname_exact`，id 含完整 hash；exploit 本体按内核版本系列匹配 | 基于 tracefs 与 socket 回收的 UAR 链；需要 shell UID（uid 2000）的 tracefs 访问权限（Shizuku 或等价 shell 会话），并在取得 root 后使用与方案/内核大版本号绑定的 `ksud` 完成 handoff。 |
+| `cve_2026_143466` | CVE-2026-143466 | `build_id`（内部 ROM 构建号）+ `uname_exact`；exploit 本体按内核版本系列匹配 | 基于 tracefs 与 socket 回收的 UAR 链；需要 shell UID（uid 2000）的 tracefs 访问权限（Shizuku 或等价 shell 会话），并在取得 root 后使用与方案/内核大版本号绑定的 `ksud` 完成 handoff。 |
 
-两个后端分别在独立的 PRIV1 v2 route 段携带完整内核配置（`route.dirty_frag`、`route.cve_2026_143466`）。内置资源按“方案 + 内核大版本号”绑定，例如 `assets/dirty_frag/5.10/`、`assets/uar143466/5.10/`，同一 5.10 内核共用同一套模块与 `ksud`。当前 Dirty Frag 配置使用 `match { kernel_version = "5.10.240" }`，因此同一内核号但 `-g...` 后缀不同也能匹配；UAR 配置使用严格的 `match { uname_exact = "5.10.240-g55be3759aea4" }`，且 id/文件名包含完整 hash（`uar143466-quest3-5.10.240-g55be3759aea4`），因为其偏移参数与具体构建绑定。exploit 本体资源（`ksud`、`dirty_frag.ko`、`root_payload` 等）按内核版本系列（如 `5.10`）放在 `assets/<方案>/<版本>/` 下选择。
+两个后端分别在独立的 PRIV1 v2 route 段携带完整内核配置（`route.dirty_frag`、`route.cve_2026_143466`）。内置资源按“方案 + 内核大版本号”绑定，例如 `assets/dirty_frag/5.10/`、`assets/uar143466/5.10/`，同一 5.10 内核共用同一套模块与 `ksud`。当前 Dirty Frag 配置使用 `match { kernel_version = "5.10.240" }`，因此同一内核号但 `-g...` 后缀不同也能匹配；UAR 配置以内部 ROM 构建号为依据（`match { build_id = "52345320035400520" uname_exact = "5.10.240-g55be3759aea4" }`），id/文件名使用该内部号（例如 `uar143466-quest3-52345320035400520`），因为其偏移参数与具体构建绑定。exploit 本体资源（`ksud`、`dirty_frag.ko`、`root_payload` 等）按内核版本系列（如 `5.10`）放在 `assets/<方案>/<版本>/` 下选择。
 
 ## 使用方式
 

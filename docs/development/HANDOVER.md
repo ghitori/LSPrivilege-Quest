@@ -44,7 +44,7 @@ them from the PRIV1 v2 route section of the selected profile.
 | `app/profile-core/.../data/profile/BackendProfileSpec.kt` | Per-backend validation, required route fields, run-step labels, registry. |
 | `app/profile-core/.../data/profile/ProfileResolver.kt` | Route-aware value lookup and validation entry point. |
 | `app/profile-core/.../data/profile/ProfileExporter.kt` | Exports built-in HOCON strategies to PRIV1 `.bin` files. |
-| `app/profile-core/.../data/profile/StrategyModel.kt` | Match rules (`uname_exact`, `kernel_version`, etc.) and strategy ordering. |
+| `app/profile-core/.../data/profile/StrategyModel.kt` | Match rules (`uname_exact`, `build_id`, `kernel_version`, etc.) and strategy ordering. |
 | `app/src/main/kotlin/.../data/ExploitArtifactStager.kt` | Copies `assets/<scheme>/<major.minor>/` artifacts into the native workDir. |
 | `app/src/main/kotlin/.../data/DirtyFragXfrmSession.kt` | Creates the app-UID XFRM transform and writes `dirty_frag/xfrm.bin`. |
 | `app/src/main/kotlin/.../data/AndroidLSPrivilegeRepository.kt` | Strategy execution, staging, direct native process launch, logging, XFRM lifetime. |
@@ -80,7 +80,7 @@ app/src/main/assets/
 ├── kernel_profiles/
 │   ├── index.conf
 │   ├── dirty_frag-quest3-5.10.240.conf
-│   └── uar143466-quest3-5.10.240-g55be3759aea4.conf
+│   └── uar143466-quest3-<build-id>.conf (for example 52345320035400520)
 ├── dirty_frag/
 │   └── 5.10/
 │       ├── bootstrap
@@ -144,7 +144,10 @@ PRIV1 serialization stay aligned.
 `StrategyMatchRule` supports:
 
 - `uname_exact = "5.10.240-g55be3759aea4"`: strict full `uname -r` equality.
-  Used for UAR because its offsets are build-specific.
+- `build_id = "52345320035400520"`: strict Android `Build.VERSION.INCREMENTAL`
+  equality (Quest 3 internal ROM build id). Used by UAR to select the
+  build-specific offset profile; generated UAR profiles also keep
+  `uname_exact` as an AND-ed consistency check.
 - `kernel_version = "5.10.240"`: matches the numeric kernel release prefix
   and ignores a different `-g...` suffix. Also accepts two components such as
   `"5.10"` to match a kernel series. Used for Dirty Frag, which does not need
@@ -152,15 +155,15 @@ PRIV1 serialization stay aligned.
 - `kernels` KMI ranges, SDK bounds, security-patch bounds, brand exclusions,
   and `any` for generic/fallback strategies.
 
-When both `uname_exact` and `kernel_version` are present in the future,
-`uname_exact` should remain the device-specific gate; do not silently apply
-build-specific offsets to a different hash.
+All populated match fields are AND-ed; `build_id` and `uname_exact` together
+are the device-specific gate for UAR. Do not silently apply build-specific
+offsets to a different ROM build or kernel hash.
 
 Current profiles:
 
 - Dirty Frag matches `kernel_version = "5.10.240"`.
-- UAR matches `uname_exact = "5.10.240-g55be3759aea4"` and includes the full
-  hash in its id/file name.
+- UAR matches `build_id` plus `uname_exact` and uses
+  `uar143466-quest3-<build-id>` as its id/file name.
 
 ### 3.3 Route sections and field synchronization
 
@@ -321,8 +324,9 @@ The backend sets `ExploitSession.uar143466_state` paths and calls
 ### 6.3 UAR constraints and failure behavior
 
 - UAR requires shell UID/tracefs access (Shizuku path).
-- Kernel offsets and trace event IDs are build-specific; keep `uname_exact`
-  profiles and profile ids including the full `-g...` hash.
+- Kernel offsets and trace event IDs are build-specific; keep per-build-id UAR
+  profiles (`uar143466-quest3-<build-id>`) with matching `build_id` and
+  `uname_exact`.
 - `ksud` and `kmi` are bound to the UAR scheme and kernel series, separate
   from Dirty Frag assets.
 - `ROOTED_FLAG` and `ROOTED_FLAG.ksud.log` under `uar143466/` are diagnostic
@@ -348,7 +352,8 @@ The backend sets `ExploitSession.uar143466_state` paths and calls
      `assets/uar143466/<major.minor>/` (scheme-bound copy).
 4. Add a schema v2 strategy under `app/src/main/assets/kernel_profiles/`:
    - Dirty Frag can match `kernel_version = "<major.minor.patch>"`.
-   - UAR must use `uname_exact` with full hash and a hash-bearing id/file.
+   - UAR must use the internal ROM `build_id` (plus `uname_exact`) and an id/file
+     named `uar143466-quest3-<build-id>`.
 5. Register it in `index.conf` and run `python3 build.py profiles`.
 6. Run host/Kotlin tests and cold-device verification before marking supported.
 
@@ -405,7 +410,7 @@ not as a supported profile.
 - Dirty Frag asset reuse across all `5.10` builds is by design, but the LKM
   must remain ABI-compatible with the actual kernel build; a different kernel
   tree may still require rebuilding `dirty_frag.ko`.
-- UAR offsets are intentionally exact-build only; do not weaken `uname_exact`
-  to `kernel_version` without proving the target build parameters.
+- UAR offsets are intentionally exact-build only; do not weaken `build_id` /
+  `uname_exact` to `kernel_version` without proving the target build parameters.
 - Bundled `ksud` is duplicated per scheme under its scheme/version directory so
   each exploit can evolve its own handoff assets independently.

@@ -259,6 +259,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
 
     private fun currentDeviceFacts(release: String, socName: String): DeviceFacts = DeviceFacts(
         unameRelease = release,
+        buildId = Build.VERSION.INCREMENTAL.orEmpty(),
         sdkInt = Build.VERSION.SDK_INT,
         securityPatch = Build.VERSION.SECURITY_PATCH.orEmpty(),
         brand = Build.BRAND.orEmpty(),

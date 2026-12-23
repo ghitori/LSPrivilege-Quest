@@ -32,6 +32,8 @@ data class KernelVersion(
  */
 data class DeviceFacts(
     val unameRelease: String,
+    /** Android `Build.VERSION.INCREMENTAL` (Quest 3 ROM internal build id). */
+    val buildId: String = "",
     val sdkInt: Int = 0,
     val securityPatch: String = "",
     val brand: String = "",

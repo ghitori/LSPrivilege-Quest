@@ -76,8 +76,9 @@ class NewBackendProfileTest {
               backend = "cve_2026_143466"
             }
             match {
-          uname_exact = "5.10.240-test"
-        }
+              uname_exact = "5.10.240-test"
+              build_id = "52345320035400520"
+            }
             strategy {
               tier = "exact_verified"
               priority = 100
@@ -121,6 +122,19 @@ class NewBackendProfileTest {
         assertTrue(errors.toString(), errors.isEmpty())
         val descriptor = SchemaNormalizer.parse(map, StrategySource.BUILTIN_GENERIC, "uar-test.conf")!!
         assertEquals(BackendKind.Cve2026_143466, descriptor.backend)
+        assertEquals("52345320035400520", descriptor.match.buildId)
+        val matched = descriptor.match.evaluate(
+            DeviceFacts(unameRelease = "5.10.240-test", buildId = "52345320035400520"),
+        )
+        assertTrue(matched is MatchOutcome.Matched)
+        val wrongBuild = descriptor.match.evaluate(
+            DeviceFacts(unameRelease = "5.10.240-test", buildId = "52083180010100520"),
+        )
+        assertTrue(wrongBuild is MatchOutcome.Rejected)
+        val unknownBuild = descriptor.match.evaluate(
+            DeviceFacts(unameRelease = "5.10.240-test"),
+        )
+        assertTrue(unknownBuild is MatchOutcome.Rejected)
         val bytes = NativeProfileDocument.fromStrategy(
             descriptor, "5.10.240-test", map,
         ) { path -> ProfileResolver.nativeValue(map, "cve_2026_143466", null, path) }.toBinary()

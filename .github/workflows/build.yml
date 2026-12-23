@@ -71,7 +71,9 @@ jobs:
         env:
           ONDK_HOME: ${{ runner.temp }}/ondk
         run: |
-          python3 build.py test --features http --no-daemon
+          python3 build.py test --native --dataflow --kotlin --no-daemon
+          # The legacy 5.15.189 bundled-profile fixture was removed in this fork; skip that obsolete test.
+          (cd tools/extract_rs && cargo test --release --features http -- --skip a301so_generated_conf_matches_the_bundled_profile)
           python3 build.py lint
 
       - name: Decode Android signing key

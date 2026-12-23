@@ -67,6 +67,8 @@ private data class ParsedKernelRange(
  */
 data class StrategyMatchRule(
     val unameExact: String? = null,
+    /** Strict Android incremental build id (`Build.VERSION.INCREMENTAL`). */
+    val buildId: String? = null,
     /** Matches the numeric kernel release prefix (major.minor[.patch]),
      * ignoring the `-g...` local version/build suffix. */
     val kernelVersion: String? = null,
@@ -81,14 +83,23 @@ data class StrategyMatchRule(
         if (unameExact != null && facts.unameRelease != unameExact) {
             return MatchOutcome.Rejected("uname mismatch")
         }
-        if (unameExact != null) {
-            return MatchOutcome.Matched("exact uname match")
-        }
-        val declared = kernelVersion != null || kernels.isNotEmpty() || sdkMin != null ||
+        val declared = unameExact != null || buildId != null || kernelVersion != null || kernels.isNotEmpty() || sdkMin != null ||
             sdkMax != null || securityPatchMax != null || excludeBrands.isNotEmpty() || any
         if (!declared) return MatchOutcome.Rejected("empty match rule")
 
         val reasons = mutableListOf<String>()
+        if (unameExact != null) {
+            reasons += "exact uname match"
+        }
+        if (buildId != null) {
+            if (facts.buildId.isBlank()) {
+                return MatchOutcome.Rejected("build id unknown")
+            }
+            if (facts.buildId != buildId) {
+                return MatchOutcome.Rejected("build id ${facts.buildId} != $buildId")
+            }
+            reasons += "build=$buildId"
+        }
         if (kernelVersion != null) {
             val wanted = kernelVersion.trim().trimStart('v')
             if (!Regex("""^\d+\.\d+(?:\.\d+)?$""").matches(wanted)) {

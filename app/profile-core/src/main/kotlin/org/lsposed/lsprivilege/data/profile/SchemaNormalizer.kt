@@ -91,7 +91,7 @@ object SchemaNormalizer {
 
         val strategyNode = entry["strategy"].asValueMap()
         val tier = StrategyTier.fromToken(strategyNode?.get("tier") as? String)
-            ?: if (match.unameExact != null || match.kernelVersion != null) {
+            ?: if (match.unameExact != null || match.buildId != null || match.kernelVersion != null) {
                 StrategyTier.EXACT_VERIFIED
             } else {
                 StrategyTier.GENERIC
@@ -133,6 +133,7 @@ object SchemaNormalizer {
 
     private fun parseMatchRule(node: ValueMap): StrategyMatchRule = StrategyMatchRule(
         unameExact = (node["uname_exact"] as? String)?.takeIf { it.isNotBlank() },
+        buildId = (node["build_id"] as? String)?.takeIf { it.isNotBlank() },
         kernelVersion = (node["kernel_version"] as? String)?.takeIf { it.isNotBlank() },
         kernels = parseKernelRanges(node),
         sdkMin = (node["sdk_min"] as? Number)?.toInt(),
