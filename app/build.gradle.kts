@@ -16,7 +16,7 @@ val repoBuildDir = layout.projectDirectory.dir("../build")
 layout.buildDirectory.set(repoBuildDir.dir("app"))
 
 val appName = "LSPrivilege"
-val appVersionName = "1.2"
+val appVersionName = "0.1"
 
 val gitVersionCode = runCatching {
     providers.exec {
@@ -64,7 +64,7 @@ android {
         }
     }
     defaultConfig {
-        applicationId = "org.lsposed.lsprivilege"
+        applicationId = "com.ghitori.lsprivilege"
         minSdk = 31
         targetSdk = 37
         versionCode = gitVersionCode

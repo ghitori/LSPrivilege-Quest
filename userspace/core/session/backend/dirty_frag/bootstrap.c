@@ -9,10 +9,10 @@
 #include <unistd.h>
 
 #define BLKROSET   0x125d
-#define KSUD_STAGE "/data/user/0/org.lsposed.lsprivilege/files/dirty_frag/ksud"
+#define KSUD_STAGE "/data/user/0/com.ghitori.lsprivilege/files/dirty_frag/ksud"
 #define KSUD       "/data/adb/ksud"
-#define PREFS_PATH "/data/user/0/org.lsposed.lsprivilege/files/dirty_frag/prefs.xml"
-#define KMI_PATH   "/data/user/0/org.lsposed.lsprivilege/files/dirty_frag/kmi"
+#define PREFS_PATH "/data/user/0/com.ghitori.lsprivilege/files/dirty_frag/prefs.xml"
+#define KMI_PATH   "/data/user/0/com.ghitori.lsprivilege/files/dirty_frag/kmi"
 #define MODULES_DIR "/data/adb/modules"
 
 static int pref_true(const char *buf, const char *key)
