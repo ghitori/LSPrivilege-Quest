@@ -75,6 +75,7 @@ data class CpuPair(val primary: Int, val consumer: Int) {
 data class KernelSnapshot(
     val deviceName: String,
     val kernelRelease: String,
+    val incremental: String = "",
     val socName: String = "",
     val kernelSupported: Boolean,
     val cpuPairs: List<CpuPair>,

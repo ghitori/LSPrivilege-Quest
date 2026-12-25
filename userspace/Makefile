@@ -32,6 +32,7 @@ CXX_SRCS := \
   core/platform/selinux.cpp \
   core/session/runtime_config.cpp \
   core/session/exploit_session.cpp \
+  core/session/root_preflight.cpp \
   core/session/backend/cve_2026_143466_backend.cpp \
   core/session/backend/dirty_frag_backend.cpp
 
@@ -163,6 +164,7 @@ HOST_DATAFLOW_SOURCES := \
   core/tests/host/backend_dataflow_test.cpp \
   core/tests/host/engine_stub.cpp \
   core/session/exploit_session.cpp \
+  core/session/root_preflight.cpp \
   core/session/backend/cve_2026_143466_backend.cpp \
   core/session/backend/dirty_frag_backend.cpp
 

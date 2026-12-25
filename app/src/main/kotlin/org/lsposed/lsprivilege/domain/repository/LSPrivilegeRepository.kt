@@ -8,10 +8,29 @@ import org.lsposed.lsprivilege.domain.model.OffsetCandidate
 import org.lsposed.lsprivilege.domain.model.OffsetImportResult
 import org.lsposed.lsprivilege.domain.model.ParseResult
 import org.lsposed.lsprivilege.domain.model.ProfileConfig
+import org.lsposed.lsprivilege.domain.model.RootStatus
 import org.lsposed.lsprivilege.domain.model.UserProfileFile
 
 interface LSPrivilegeRepository {
     suspend fun snapshot(): KernelSnapshot
+
+    /** Independent root-status check used by the home card and preflight gate. */
+    suspend fun rootStatus(): RootStatus = RootStatus()
+
+    /** True when the rooted device grants this app a working root shell. */
+    suspend fun checkRootShellAccess(): Boolean = false
+
+    /** Reads persist.adb.tcp.port through the root shell; null on failure. */
+    suspend fun readWirelessAdbEnabled(): Boolean? = null
+
+    /** Enables/disables persist.adb.tcp.port; true when the command succeeds. */
+    suspend fun setWirelessAdbEnabled(enabled: Boolean): Boolean = false
+
+    /** Reads both OTA-disable properties and normalizes them when disabled. */
+    suspend fun isSystemUpdateDisabled(): Boolean? = null
+
+    /** Sets both OTA-disable properties to the requested state. */
+    suspend fun setSystemUpdateDisabled(enabled: Boolean): Boolean = false
 
     fun selectCpuPair(index: Int)
 
@@ -27,14 +46,6 @@ interface LSPrivilegeRepository {
 
     /** Locks execution to one strategy id, or passes null for auto probe queue. */
     fun selectStrategy(strategyId: String?) {}
-
-    /** User-chosen manager package, or null for auto-detect. */
-    fun selectedManagerPackage(): String?
-
-    fun setSelectedManagerPackage(pkg: String?)
-
-    /** All installed non-system apps, compatible-first ordering. */
-    suspend fun installedManagers(): List<ManagerScanner.Candidate>
 
     /**
      * Imports one or more picked documents (file name -> text). Includes are

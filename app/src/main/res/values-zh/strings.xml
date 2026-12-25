@@ -66,6 +66,7 @@
     <string name="log_title">日志</string>
     <string name="device_label">设备</string>
     <string name="kernel_label">内核</string>
+    <string name="incremental_label">系统版本号</string>
     <string name="soc_label">芯片</string>
     <string name="kernel_supported">受支持</string>
     <string name="kernel_unsupported">不支持</string>
@@ -81,7 +82,7 @@
     <string name="safe_mode_label">安全模式</string>
     <string name="safe_mode_summary">禁用所有模块</string>
     <string name="force_attack_test_label">强制攻击测试</string>
-    <string name="force_attack_test_summary">忽略已加载的 KernelSU/APatch 直接运行攻击；结束后丢弃 root child</string>
+    <string name="force_attack_test_summary">忽略已存在的 KernelSU root 状态并强制执行攻击；结束后丢弃已提权的子进程</string>
     <string name="shizuku_label">通过 Shizuku 执行</string>
     <string name="shizuku_summary">跳过 Seccomp bypass</string>
     <string name="shizuku_recommended_hint">本内核推荐通过 Shizuku 运行</string>
@@ -89,13 +90,6 @@
     <string name="shizuku_status_permission_required">请在弹窗中授予 Shizuku 权限</string>
     <string name="shizuku_status_ready">Shizuku 已就绪</string>
     <string name="shizuku_status_checking">正在检查 Shizuku 状态</string>
-    <string name="manager_label">根管理器</string>
-    <string name="manager_summary_auto">自动（推荐）</string>
-    <string name="manager_picker_title">选择根管理器</string>
-    <string name="manager_picker_empty">未找到应用</string>
-    <string name="manager_no_ksud">未检测到 libksud.so 或 libapd.so，可能无法使用</string>
-    <string name="manager_show_all">显示全部应用</string>
-    <string name="manager_hide_all">仅显示兼容应用</string>
     <string name="w3_shizuku_hint_title">建议启用 Shizuku</string>
     <string name="w3_shizuku_hint_message">上次执行在 W3 seccomp bypass 阶段失败。通过 Shizuku 执行（shell uid、无 seccomp）可跳过该阶段。</string>
     <string name="w3_shizuku_hint_enable">启用</string>
@@ -277,9 +271,9 @@
     <string name="root_permission_title">需要 root 权限</string>
     <string name="root_permission_summary">请在 KernelSU 中授予本应用 root 权限，完成后点击此处重启应用</string>
     <string name="disable_system_updates_label">禁止系统更新</string>
-    <string name="disable_system_updates_summary">功能暂未实现</string>
-    <string name="wireless_adb_label">保持开启无线调试</string>
-    <string name="wireless_adb_summary">设置 persist.service.adb.tcp.port 为 5555；关闭时清除该属性</string>
+    <string name="disable_system_updates_summary">将禁止 OTA 更新写入 persist 属性，永久生效；仍可通过 Recovery 手动升级</string>
+    <string name="wireless_adb_label">启用 Wi-Fi 调试</string>
+    <string name="wireless_adb_summary">永久启用 ADB Wi-Fi 调试，重启后仍然生效，可用于 Shizuku 自动授权</string>
     <string name="root_tool_operation_failed">操作失败，请检查 root 权限</string>
     <string name="root_status_rooted_title">工作中</string>
     <string name="root_status_rooted_summary">KernelSU 内核版本: %1$s</string>

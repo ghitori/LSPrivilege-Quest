@@ -130,7 +130,7 @@
 <string name="field_task_tasks">tarefas_tarefas</string>
 <string name="field_task_tgid">tarefa_tgid</string>
 <string name="force_attack_test_label">Teste de ataque forçado</string>
-<string name="force_attack_test_summary">Ignore uma raiz KernelSU/APatch existente e execute o exploit de qualquer maneira; o filho enraizado é descartado no final</string>
+<string name="force_attack_test_summary">Ignore um estado root existente do KernelSU e execute o exploit mesmo assim; o processo filho com root é descartado no final</string>
 <string name="import_failed">Falha na importação</string>
 <string name="import_missing_includes">Arquivos de inclusão ausentes; selecione-os junto com o perfil e tente novamente</string>
 <string name="import_no_match">Importado, mas seu lançamento não corresponde a este kernel e não será aplicado</string>
@@ -158,13 +158,6 @@
 <string name="loaded_user_profile">Perfil de usuário: %1$s</string>
 <string name="local_kernel">Kernel do dispositivo: %1$s</string>
 <string name="log_title">Registro</string>
-<string name="manager_hide_all">Mostrar apenas compatível</string>
-<string name="manager_label">Gerenciador raiz</string>
-<string name="manager_no_ksud">Nenhum libksud.so ou libapd.so detectado, pode não funcionar</string>
-<string name="manager_picker_empty">Nenhum aplicativo encontrado</string>
-<string name="manager_picker_title">Escolha o gerenciador raiz</string>
-<string name="manager_show_all">Mostrar todos os aplicativos</string>
-<string name="manager_summary_auto">Automático (recomendado)</string>
 <string name="offsets_already_exist">Os deslocamentos já existem (integrados)</string>
 <string name="opensource_info">Direitos autorais © 2026 YuKongA</string>
 <string name="override_export">Exportar configuração</string>
@@ -232,6 +225,7 @@ Substituí-los pelos novos valores?"</string>
 <string name="shizuku_status_ready">Shizuku pronto</string>
 <string name="shizuku_summary">Ignorar desvio de Seccomp</string>
 <string name="soc_label">SoC</string>
+<string name="incremental_label">System Incremental</string>
 <string name="target_kernel">Kernel de destino: %1$s</string>
 <string name="templates_section">Modelos (referência, não preenchidos)</string>
 <string name="user_profile_convert">Exportar como v2</string>
@@ -280,9 +274,9 @@ Substituí-los pelos novos valores?"</string>
 <string name="root_permission_title">Root permission required</string>
 <string name="root_permission_summary">Grant root permission to this app in KernelSU, then tap here to restart the app</string>
 <string name="disable_system_updates_label">Disable System Updates</string>
-<string name="disable_system_updates_summary">Not implemented yet</string>
-<string name="wireless_adb_label">Keep Wireless Debugging Enabled</string>
-<string name="wireless_adb_summary">Sets persist.service.adb.tcp.port to 5555; turning it off clears the property</string>
+<string name="disable_system_updates_summary">Persists the OTA-disable properties permanently; manual upgrades via Recovery remain available</string>
+<string name="wireless_adb_label">Enable Wi-Fi Debugging</string>
+<string name="wireless_adb_summary">Permanently enables ADB over Wi-Fi; remains active after reboot and supports Shizuku auto-authorization</string>
 <string name="root_tool_operation_failed">Operation failed; check root permission</string>
 <string name="root_status_rooted_title">Working</string>
 <string name="root_status_rooted_summary">KernelSU kernel version: %1$s</string>

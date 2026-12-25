@@ -21,6 +21,7 @@ import org.lsposed.lsprivilege.data.profile.StrategyCandidate
 import org.lsposed.lsprivilege.data.profile.StrategyDescriptor
 import org.lsposed.lsprivilege.data.profile.StrategyRanker
 import org.lsposed.lsprivilege.data.profile.StrategyTier
+import org.lsposed.lsprivilege.domain.model.AutomationSettings
 import org.lsposed.lsprivilege.domain.model.CpuPair
 import org.lsposed.lsprivilege.domain.model.DebugSettings
 import org.lsposed.lsprivilege.domain.model.KernelSnapshot
@@ -28,6 +29,8 @@ import org.lsposed.lsprivilege.domain.model.OffsetCandidate
 import org.lsposed.lsprivilege.domain.model.OffsetImportResult
 import org.lsposed.lsprivilege.domain.model.ParseResult
 import org.lsposed.lsprivilege.domain.model.ProfileConfig
+import org.lsposed.lsprivilege.domain.model.RootStatus
+import org.lsposed.lsprivilege.domain.model.ShizukuStatus
 import org.lsposed.lsprivilege.domain.model.StrategySummary
 import org.lsposed.lsprivilege.domain.model.SupportState
 import org.lsposed.lsprivilege.domain.model.UserProfileFile
@@ -229,6 +232,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
         return KernelSnapshot(
             deviceName = resolveDeviceName(),
             kernelRelease = release,
+            incremental = facts.buildId,
             socName = socName,
             kernelSupported = exactMatch || hasGenericMatch,
             cpuPairs = cpuPairs.toList(),
@@ -343,6 +347,25 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
         runCatching { dirtyBootFile().delete() }
     }
 
+    override suspend fun rootStatus(): RootStatus =
+        withContext(Dispatchers.IO) { rootStatusDetector.detect() }
+
+    override suspend fun checkRootShellAccess(): Boolean = rootShell.checkRootAccess()
+
+    override suspend fun readWirelessAdbEnabled(): Boolean? = rootShell.isWirelessAdbEnabled()
+
+    override suspend fun setWirelessAdbEnabled(enabled: Boolean): Boolean =
+        rootShell.setWirelessAdbEnabled(enabled)
+
+    override suspend fun isSystemUpdateDisabled(): Boolean? = rootShell.isSystemUpdateDisabled()
+
+    override suspend fun setSystemUpdateDisabled(enabled: Boolean): Boolean =
+        rootShell.setSystemUpdateDisabled(enabled)
+
+    private fun isRootOwnedThisBoot(): Boolean = rootStatusDetector.detect().rooted
+
+    private fun recordRootOwned() = rootStatusDetector.markRooted()
+
     override fun selectCpuPair(index: Int) {
         if (index !in cpuPairs.indices) return
         selectedCpuPair = index
@@ -370,20 +393,6 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
             }
         if (enabled) shizukuRunner.requestPermission()
     }
-
-    override fun selectedManagerPackage(): String? =
-        preferences.getString(ManagerScanner.PREF_KEY, null)?.takeIf { it.isNotBlank() }
-
-    override fun setSelectedManagerPackage(pkg: String?) {
-        preferences.edit { putString(ManagerScanner.PREF_KEY, pkg) }
-    }
-
-    override suspend fun installedManagers(): List<ManagerScanner.Candidate> =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                ManagerScanner.scan(appContext.packageManager, appContext.packageName)
-            }.getOrDefault(emptyList())
-        }
 
     override fun profileController(): ProfileConfigController = profileController
 
@@ -679,6 +688,11 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
             archivedLog("<s> blocked: previous dirty exit (${dirty.reason}); reboot required")
             return 1
         }
+        if (!forceAttackTest && isRootOwnedThisBoot()) {
+            archivedLog("<s> KernelSU already has root; skipping exploit " +
+                "(cold boot for a clean run, or enable the forced test)")
+            return 0
+        }
         val facts = currentDeviceFacts(release, resolveSocName())
         val queue = StrategyRanker.buildQueue(evaluateStrategies(facts), selectedStrategyId())
         val hasManualOverride =
@@ -698,6 +712,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
             )
             if (exitCode == 0) {
                 clearDirtyBoot()
+                recordRootOwned()
                 if (single != null) recordSucceededStrategy(release, single.id)
             } else if (recordsDirtyBoot(exitCode)) {
                 markDirtyBoot(single?.id ?: release, "exit code $exitCode")
@@ -745,6 +760,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
         return when {
             winner != null -> {
                 clearDirtyBoot()
+                recordRootOwned()
                 recordSucceededStrategy(release, winner.descriptor.id)
                 0
             }
@@ -829,7 +845,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
                 shizukuRunner.run(
                     pair, safeModeEnabled,
                     forceAttackTest, profileBlob, debugDir,
-                    selectedManagerPackage(), archivedLog,
+                    archivedLog,
                 ) { step, status ->
                     if (status == "disabled") clearRunState() else applyRunStatus(step, status)
                 }
@@ -993,17 +1009,6 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
         return try {
             val binary = File(appContext.applicationInfo.nativeLibraryDir, binaryName)
             require(binary.isFile) { "missing native binary: ${binary.absolutePath}" }
-            val ksud = resolveKsudPath(onLog)
-            val isApatch = ManagerScanner.isApatch(ksud)
-            val daemonTag = if (isApatch) "[apd]" else "[ksu]"
-            if (ksud != null) {
-                onLog("<k> ${if (isApatch) "apd" else "ksud"} ready: ${ksud.absolutePath}")
-            } else {
-                onLog("<k> warning: ksud/apd not found")
-            }
-            // U01-S14: a per-run KernelSU log path so a previous run's markers
-            // can never satisfy the handoff probe; passed to the native process.
-            val ksuLog = File(workDir, ksuLogName(System.currentTimeMillis()))
             val nativeLog = File(workDir, NativeLogFileName)
             nativeLog.writeText("")
             val release = System.getProperty("os.version", "").orEmpty()
@@ -1039,11 +1044,8 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
                 onLog("<s> error: ${error.message}")
                 return CleanSkipExitCode
             }
-            val ksuOffset = AtomicLong()
             val nativeOffset = AtomicLong()
             val processRef = AtomicReference<Process?>(null)
-            // tag root-script lines so they cannot be read as the native stages'
-            val ksuSink: (String) -> Unit = { onLog("$daemonTag $it") }
             // status events are consumed here (persisted + ACKed); plain lines are logs
             val nativeSink: (String) -> Unit = { line ->
                 if (!handleStatusLine(line, processRef)) onLog(line)
@@ -1051,15 +1053,14 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
             val tailer = Thread {
                 try {
                     while (!Thread.currentThread().isInterrupted) {
-                        tailKsuLog(nativeLog, nativeOffset, nativeSink)
-                        tailKsuLog(ksuLog, ksuOffset, ksuSink)
+                        tailLog(nativeLog, nativeOffset, nativeSink)
                         Thread.sleep(200)
                     }
                 } catch (_: InterruptedException) {
                     Thread.currentThread().interrupt()
                 }
             }.apply {
-                name = "ksu-log-tailer"
+                name = "native-log-tailer"
                 isDaemon = true
                 start()
             }
@@ -1082,8 +1083,6 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
                     environment()["LSPRIVILEGE_HOME"] = workDir.absolutePath
                     environment()["TMPDIR"] = workDir.absolutePath
                     environment()["HOME"] = workDir.absolutePath
-                    environment()["LSPRIVILEGE_KSU_LOG"] = ksuLog.absolutePath
-                    if (ksud != null) environment()["LSPRIVILEGE_KSUD"] = ksud.absolutePath
                 }
             onLog("<b> starting native: ${binary.absolutePath}")
             resetRunState(runSteps, backendToken, strategyId)
@@ -1110,8 +1109,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
                 withContext(Dispatchers.IO) {
                     tailer.interrupt()
                     tailer.join(1000)
-                    tailKsuLog(nativeLog, nativeOffset, onLog)
-                    tailKsuLog(ksuLog, ksuOffset, ksuSink)
+                    tailLog(nativeLog, nativeOffset, onLog)
                 }
             }
         } catch (error: CancellationException) {
@@ -1453,14 +1451,6 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
 
     private fun firstValidProperty(vararg keys: String): String? = keys.asSequence().firstNotNullOfOrNull { validDeviceName(systemProperty(it)) }
 
-    /** First manager daemon binary (libksud.so / libapd.so) in resolvePackages order, or null. */
-    private fun resolveKsudPath(onLog: (String) -> Unit): File? =
-        ManagerScanner.resolveDaemonBinary(appContext.packageManager, selectedManagerPackage())
-            ?: run {
-                onLog("<k> no manager app with libksud.so / libapd.so found")
-                null
-            }
-
     private suspend fun runProcess(
         builder: ProcessBuilder,
         onLog: (String) -> Unit = {},
@@ -1530,7 +1520,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
         }
     }
 
-    private fun tailKsuLog(logFile: File, offset: AtomicLong, onLog: (String) -> Unit) {
+    private fun tailLog(logFile: File, offset: AtomicLong, onLog: (String) -> Unit) {
         if (!logFile.isFile) return
         synchronized(offset) {
             runCatching {

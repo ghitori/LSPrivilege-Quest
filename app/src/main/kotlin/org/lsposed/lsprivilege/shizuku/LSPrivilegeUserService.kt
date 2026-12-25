@@ -5,7 +5,6 @@ import android.os.Process
 import androidx.annotation.Keep
 import org.lsposed.lsprivilege.data.ExploitArtifactException
 import org.lsposed.lsprivilege.data.ExploitArtifactStager
-import org.lsposed.lsprivilege.data.ManagerScanner
 import org.lsposed.lsprivilege.data.NativeProfileDocument
 import java.io.File
 import java.io.RandomAccessFile
@@ -93,21 +92,9 @@ class LSPrivilegeUserService(private val context: Context) : ILSPrivilegeUserSer
                 if (ExploitArtifactStager(context).stageIfNeeded(workDir, profileBlob)) {
                     callback.onLog("<k> exploit artifacts staged in ${workDir.absolutePath}")
                 }
-                // Same resolution as the direct path: chosen manager first,
-                // then the built-ins. Native gets the path via LSPRIVILEGE_KSUD.
-                val ksudPath = ManagerScanner.resolveDaemonBinary(context.packageManager, managerPackage)
-                val isApatch = ManagerScanner.isApatch(ksudPath)
-                val daemonTag = if (isApatch) "[apd]" else "[ksu]"
-                if (ksudPath != null) {
-                    callback.onLog("<s> ${if (isApatch) "apd" else "ksud"} resolved: ${ksudPath.absolutePath}")
-                } else {
-                    callback.onLog("<s> warning: ksud/apd not found")
-                }
+                // ksud is staged from the shared model/kernel-series asset
+                // binding; the installed manager APK is not consulted.
                 val nativeLog = File(workDir, ".lsprivilege_native.log").apply { writeText("") }
-                // U01-S14: per-run KernelSU/APatch log so a previous run's markers can
-                // never satisfy the handoff probe; the native process receives
-                // the resolved path via LSPRIVILEGE_KSU_LOG.
-                val ksuLog = File(workDir, "lsprivilege-ksu-${System.currentTimeMillis()}.log")
                 // v2: safe_mode lives in the meta section; there is no fixed
                 // slot offset, so the blob is rescanned and rewritten.
                 val effectiveBlob = if (safeMode) {
@@ -135,10 +122,6 @@ class LSPrivilegeUserService(private val context: Context) : ILSPrivilegeUserSer
                         environment()["LSPRIVILEGE_HOME"] = workDir.absolutePath
                         environment()["TMPDIR"] = workDir.absolutePath
                         environment()["HOME"] = workDir.absolutePath
-                        environment()["LSPRIVILEGE_KSU_LOG"] = ksuLog.absolutePath
-                        if (ksudPath != null) {
-                            environment()["LSPRIVILEGE_KSUD"] = ksudPath.absolutePath
-                        }
                     }
                     .start()
                     .let { process ->
@@ -163,7 +146,7 @@ class LSPrivilegeUserService(private val context: Context) : ILSPrivilegeUserSer
                         // (every line also costs a binder round trip), which
                         // stalled the route and ended in a kernel panic.
                         val tailer = Thread({
-                            relayLog(nativeLog, ksuLog, daemonTag, callback, statusCallback, stdinOut)
+                            relayLog(nativeLog, callback, statusCallback, stdinOut)
                         }, "lsprivilege-shizuku-tailer").apply {
                             isDaemon = true
                             start()
@@ -241,25 +224,18 @@ class LSPrivilegeUserService(private val context: Context) : ILSPrivilegeUserSer
 
     private fun relayLog(
         logFile: File,
-        ksuLogFile: File,
-        daemonTag: String,
         callback: ILSPrivilegeCallback,
         statusCallback: ILSPrivilegeStatusCallback,
         stdinOut: java.io.OutputStream,
     ) {
         var offset = 0L
         val pending = StringBuilder()
-        var ksuOffset = 0L
-        val ksuPending = StringBuilder()
         while (!Thread.currentThread().isInterrupted) {
             try {
                 offset = drainCompleteLines(logFile, offset, pending) { line ->
                     if (!handleStatusLine(line, statusCallback, stdinOut)) {
                         runCatching { callback.onLog(line) }
                     }
-                }
-                ksuOffset = drainCompleteLines(ksuLogFile, ksuOffset, ksuPending) { line ->
-                    runCatching { callback.onLog("$daemonTag $line") }
                 }
                 Thread.sleep(100)
             } catch (_: InterruptedException) {

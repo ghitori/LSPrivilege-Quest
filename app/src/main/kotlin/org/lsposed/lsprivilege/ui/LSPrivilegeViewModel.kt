@@ -14,6 +14,7 @@ import org.lsposed.lsprivilege.domain.model.OffsetImportResult
 import org.lsposed.lsprivilege.domain.model.ParseResult
 import org.lsposed.lsprivilege.domain.model.ProfileConfig
 import org.lsposed.lsprivilege.domain.model.ProfileFieldNode
+import org.lsposed.lsprivilege.domain.model.RootStatus
 import org.lsposed.lsprivilege.domain.model.ShizukuStatus
 import org.lsposed.lsprivilege.domain.model.SupportState
 import org.lsposed.lsprivilege.domain.repository.LSPrivilegeRepository
@@ -34,6 +35,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 sealed interface LSPrivilegeEffect {
@@ -64,6 +67,8 @@ class LSPrivilegeViewModel(
     private val mutableState = MutableStateFlow(LSPrivilegeUiState())
     private var initialized = false
     private var running = false
+    private val rootToolMutex = Mutex()
+    private var rootObserved = false
     private val loadKernelSnapshot = LoadKernelSnapshotUseCase(repository)
     private val selectCpuPairUseCase = SelectCpuPairUseCase(repository)
     private val importOffsetsUseCase = ImportOffsetsUseCase(repository)
@@ -94,6 +99,7 @@ class LSPrivilegeViewModel(
         repository.setShizukuStatusListener { refreshAccessStatus() }
         viewModelScope.launch {
             refreshSnapshot()
+            refreshRootStatus()
             applyRecommendedShizuku()
             maybeSuggestShizukuForW3()
         }
@@ -146,19 +152,137 @@ class LSPrivilegeViewModel(
     }
 
     fun refreshAccessStatus() {
-        if (initialized) viewModelScope.launch { refreshSnapshot() }
+        if (initialized) viewModelScope.launch {
+            refreshSnapshot()
+            refreshRootStatus()
+        }
     }
+
+    private suspend fun refreshRootStatus() {
+        rootToolMutex.withLock {
+            val status = runCatching { repository.rootStatus() }.getOrDefault(RootStatus())
+            mutableState.update { it.copy(rootStatus = status) }
+            if (!status.rooted) {
+                rootObserved = false
+                mutableState.update {
+                    it.copy(
+                        rootSuGranted = null,
+                        rootSuChecking = false,
+                        wirelessAdbEnabled = false,
+                        wirelessAdbBusy = false,
+                        disableSystemUpdates = false,
+                        disableSystemUpdatesBusy = false,
+                    )
+                }
+                return
+            }
+            if (!rootObserved) {
+                rootObserved = true
+                attemptRootAccessLocked()
+            }
+        }
+    }
+
+    private suspend fun attemptRootAccessLocked() {
+        mutableState.update {
+            it.copy(rootSuChecking = true, rootSuGranted = null, wirelessAdbBusy = false)
+        }
+        val granted = runCatching { repository.checkRootShellAccess() }.getOrDefault(false)
+        if (!granted) {
+            mutableState.update {
+                it.copy(rootSuChecking = false, rootSuGranted = false, wirelessAdbEnabled = false)
+            }
+            return
+        }
+        val wireless = runCatching { repository.readWirelessAdbEnabled() }.getOrNull() ?: false
+        val disableUpdates = runCatching { repository.isSystemUpdateDisabled() }.getOrNull() ?: false
+        mutableState.update {
+            it.copy(
+                rootSuChecking = false,
+                rootSuGranted = true,
+                wirelessAdbEnabled = wireless,
+                disableSystemUpdates = disableUpdates,
+            )
+        }
+    }
+
+    fun toggleDisableSystemUpdates(enabled: Boolean) {
+        if (mutableState.value.rootSuGranted != true ||
+            mutableState.value.disableSystemUpdatesBusy
+        ) {
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            rootToolMutex.withLock {
+                mutableState.update { it.copy(disableSystemUpdatesBusy = true) }
+                val ok = runCatching { repository.setSystemUpdateDisabled(enabled) }.getOrDefault(false)
+                val actual = if (ok) {
+                    runCatching { repository.isSystemUpdateDisabled() }.getOrNull()
+                } else {
+                    null
+                }
+                mutableState.update {
+                    it.copy(
+                        disableSystemUpdatesBusy = false,
+                        disableSystemUpdates = actual ?: if (ok) enabled else it.disableSystemUpdates,
+                    )
+                }
+                if (!ok) send(LSPrivilegeEffect.Toast(R.string.root_tool_operation_failed))
+            }
+        }
+    }
+
+    fun toggleWirelessAdb(enabled: Boolean) {
+        if (mutableState.value.rootSuGranted != true || mutableState.value.wirelessAdbBusy) return
+        viewModelScope.launch(Dispatchers.IO) {
+            rootToolMutex.withLock {
+                mutableState.update { it.copy(wirelessAdbBusy = true) }
+                val ok = runCatching { repository.setWirelessAdbEnabled(enabled) }.getOrDefault(false)
+                val actual = if (ok) {
+                    runCatching { repository.readWirelessAdbEnabled() }.getOrNull()
+                } else {
+                    null
+                }
+                mutableState.update {
+                    it.copy(
+                        wirelessAdbBusy = false,
+                        wirelessAdbEnabled = actual ?: if (ok) enabled else it.wirelessAdbEnabled,
+                    )
+                }
+                if (!ok) send(LSPrivilegeEffect.Toast(R.string.root_tool_operation_failed))
+            }
+        }
+    }
+
+    private fun selectedBuiltinStrategyId(snapshot: KernelSnapshot): String? =
+        snapshot.selectedStrategyId?.takeIf { id -> snapshot.strategies.any { it.id == id } }
+
+    private suspend fun loadCurrentExecutionConfig(snapshot: KernelSnapshot): ProfileConfig? =
+        withContext(Dispatchers.IO) {
+            val pair = snapshot.cpuPairs.getOrNull(snapshot.selectedCpuPair)
+                ?: return@withContext null
+            val strategyId = selectedBuiltinStrategyId(snapshot)
+                ?: snapshot.probeQueue.firstOrNull()?.id
+            if (strategyId != null) {
+                runCatching {
+                    repository.loadStrategyConfig(strategyId, snapshot.kernelRelease, pair)
+                }.getOrNull()
+            } else {
+                runCatching { profileController.load(snapshot.kernelRelease, pair) }.getOrNull()
+            }
+        }
 
     /* profile-ui: the controller owns loading, merging and persistence. */
     fun loadExecutionProfile(preserveEditing: Boolean = false) {
         val snapshot = kernelSnapshot ?: return
-        val pair = snapshot.cpuPairs.getOrNull(snapshot.selectedCpuPair) ?: return
         viewModelScope.launch(Dispatchers.IO) {
-            applyExecutionConfig(profileController.load(snapshot.kernelRelease, pair), preserveEditing)
+            val config = loadCurrentExecutionConfig(snapshot) ?: return@launch
+            applyExecutionConfig(config, preserveEditing)
         }
     }
 
     private fun applyExecutionConfig(config: ProfileConfig, preserveEditing: Boolean) {
+        val activeUser = profileController.activeUserProfile()
         mutableState.update { state ->
             state.copy(
                 executionRelease = config.release,
@@ -890,28 +1014,6 @@ class LSPrivilegeViewModel(
         viewModelScope.launch { refreshSnapshot() }
     }
 
-    fun onOpenManagerPicker() {
-        mutableState.update { it.copy(managerPickerVisible = true) }
-        viewModelScope.launch {
-            val candidates = repository.installedManagers()
-            mutableState.update {
-                it.copy(
-                    managerCandidates = candidates,
-                    selectedManagerPackage = repository.selectedManagerPackage(),
-                )
-            }
-        }
-    }
-
-    fun onCloseManagerPicker() {
-        mutableState.update { it.copy(managerPickerVisible = false) }
-    }
-
-    fun onManagerSelected(pkg: String?) {
-        repository.setSelectedManagerPackage(pkg)
-        mutableState.update { it.copy(selectedManagerPackage = pkg, managerPickerVisible = false) }
-    }
-
     fun onRun() = runExploit()
 
     /** Explains why the run button is greyed out. */
@@ -978,6 +1080,7 @@ class LSPrivilegeViewModel(
                 appendLog("exit code=$code")
             } finally {
                 refreshSnapshot()
+                refreshRootStatus()
                 endOperation()
                 send(LSPrivilegeEffect.KeepScreenAwake(false))
             }
@@ -1164,7 +1267,6 @@ class LSPrivilegeViewModel(
                 profileInvalidPaths = loaded?.invalidPaths ?: emptySet(),
                 executionHasProfile = loaded?.hasProfile ?: false,
                 customCpuPair = loaded?.let(::customCpuPairOf),
-                selectedManagerPackage = repository.selectedManagerPackage(),
                 supportState = snapshot.supportState,
                 dirtyBootReason = snapshot.dirtyBootReason,
                 strategies = snapshot.strategies,

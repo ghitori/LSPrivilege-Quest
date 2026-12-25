@@ -16,6 +16,7 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.initializer
@@ -166,12 +167,52 @@ private fun LSPrivilegeRoute(
     LaunchedEffect(viewModel.effects) {
         viewModel.effects.collect(onEffect)
     }
+    val context = LocalContext.current
     LSPrivilegeApp(
         state = state,
         actions = object : LSPrivilegeActions {
             override fun onRun() = viewModel.onRun()
+            override fun onRootedCardClick(version: String?) {
+                val packages = listOf("me.weishu.kernelsu", "me.weishu.kernelsu.pr")
+                val launch = packages.firstNotNullOfOrNull { pkg ->
+                    runCatching { context.packageManager.getLaunchIntentForPackage(pkg) }.getOrNull()
+                }
+                if (launch != null) {
+                    context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    return
+                }
+                val tag = version?.trim()?.takeIf { it.isNotEmpty() }
+                val url = if (tag != null) {
+                    "https://github.com/tiann/KernelSU/releases/tag/${Uri.encode(tag)}"
+                } else {
+                    "https://github.com/tiann/KernelSU/releases/latest"
+                }
+                runCatching {
+                    context.startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }
+            }
             override fun onProfileInvalid() = viewModel.onProfileInvalid()
             override fun onStatusClick() = viewModel.onStatusClick()
+            override fun onRestartApp() {
+                val launchIntent = context.packageManager
+                    .getLaunchIntentForPackage(context.packageName)
+                    ?: Intent(context, MainActivity::class.java)
+                launchIntent.addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK,
+                )
+                context.startActivity(launchIntent)
+                (context as? MainActivity)?.finishAffinity()
+                Runtime.getRuntime().exit(0)
+            }
+            override fun onDisableSystemUpdatesChanged(enabled: Boolean) =
+                viewModel.toggleDisableSystemUpdates(enabled)
+
+            override fun onWirelessAdbChanged(enabled: Boolean) =
+                viewModel.toggleWirelessAdb(enabled)
+
             override fun onCloseExecutionSheet() = viewModel.onCloseExecutionSheet()
             override fun onCopyLogs() = viewModel.copyLogs()
             override fun onImportOffsetsHocon() = viewModel.importOffsetsHocon()

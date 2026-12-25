@@ -59,12 +59,12 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.lsposed.lsprivilege.R
-import org.lsposed.lsprivilege.data.ManagerScanner
 import org.lsposed.lsprivilege.data.profile.BackendCapabilities
 import org.lsposed.lsprivilege.domain.model.CpuPair
 import org.lsposed.lsprivilege.domain.model.ExecutionFieldValue
 import org.lsposed.lsprivilege.domain.model.ProfileConfig
 import org.lsposed.lsprivilege.domain.model.ProfileFieldNode
+import org.lsposed.lsprivilege.domain.model.RootStatus
 import org.lsposed.lsprivilege.domain.model.StrategySummary
 import org.lsposed.lsprivilege.domain.model.SupportState
 import org.lsposed.lsprivilege.domain.model.ShizukuStatus
@@ -109,6 +109,7 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 data class LSPrivilegeUiState(
     val deviceName: String = "",
     val kernelRelease: String = "",
+    val incremental: String = "",
     val socName: String = "",
     val kernelSupported: Boolean = false,
     val shizukuEnabled: Boolean = false,
@@ -126,6 +127,7 @@ data class LSPrivilegeUiState(
     val rootSuGranted: Boolean? = null,
     val rootSuChecking: Boolean = false,
     val disableSystemUpdates: Boolean = false,
+    val disableSystemUpdatesBusy: Boolean = false,
     val wirelessAdbEnabled: Boolean = false,
     val wirelessAdbBusy: Boolean = false,
     val executionSheetVisible: Boolean = false,
@@ -184,9 +186,6 @@ data class LSPrivilegeUiState(
     val userProfileDetail: String? = null,
     val userProfileRenameTarget: String? = null,
     val userProfileDeleteTarget: String? = null,
-    val managerCandidates: List<ManagerScanner.Candidate> = emptyList(),
-    val selectedManagerPackage: String? = null,
-    val managerPickerVisible: Boolean = false,
     val supportState: SupportState = SupportState.UNSUPPORTED,
     val dirtyBootReason: String? = null,
     val strategies: List<StrategySummary> = emptyList(),
@@ -205,6 +204,10 @@ interface LSPrivilegeActions {
     fun onRun()
     fun onProfileInvalid()
     fun onStatusClick()
+    fun onRootedCardClick(version: String?)
+    fun onRestartApp()
+    fun onDisableSystemUpdatesChanged(enabled: Boolean)
+    fun onWirelessAdbChanged(enabled: Boolean)
     fun onCloseExecutionSheet()
     fun onCopyLogs()
     fun onImportOffsetsHocon()
@@ -402,7 +405,6 @@ internal fun LSPrivilegeApp(
                 LSPrivilegeDialog(state = state, actions = actions)
                 LSPrivilegeOverwriteDialog(state = state, actions = actions)
                 LSPrivilegeExecutionSheet(state = state, actions = actions)
-                LSPrivilegeManagerPickerSheet(state = state, actions = actions)
             }
         }
     }
@@ -492,154 +494,6 @@ private fun LSPrivilegeExecutionSheet(
             )
         },
     )
-}
-
-@Composable
-private fun LSPrivilegeManagerPickerSheet(
-    state: LSPrivilegeUiState,
-    actions: LSPrivilegeActions,
-) {
-    OverlayBottomSheet(
-        show = state.managerPickerVisible,
-        title = stringResource(R.string.manager_picker_title),
-        onDismissRequest = actions::onCloseManagerPicker,
-        content = {
-            var showAll by remember { mutableStateOf(false) }
-            // Auto stays first so a saved selection can always be cleared,
-            // even when no manager app was found at all.
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 480.dp)
-                    .navigationBarsPadding()
-                    .selectableGroup(),
-            ) {
-                item {
-                    ManagerPickerRow(
-                        title = stringResource(R.string.manager_summary_auto),
-                        subtitle = null,
-                        icon = null,
-                        selected = state.selectedManagerPackage == null,
-                    ) { actions.onManagerSelected(null) }
-                }
-                if (state.managerCandidates.isEmpty()) {
-                    item {
-                        Text(
-                            text = stringResource(R.string.manager_picker_empty),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 24.dp),
-                            textAlign = TextAlign.Center,
-                            color = MiuixTheme.colorScheme.onBackgroundVariant,
-                        )
-                    }
-                } else {
-                    val compatible = state.managerCandidates.filter { it.hasKsud }
-                    val incompatible = state.managerCandidates.filterNot { it.hasKsud }
-                    val visibleIncompatible = if (showAll) incompatible else emptyList()
-                    items(compatible, key = { it.packageName }) { candidate ->
-                        ManagerPickerRow(
-                            title = candidate.label,
-                            subtitle = candidate.packageName,
-                            icon = candidate,
-                            selected = state.selectedManagerPackage == candidate.packageName,
-                        ) { actions.onManagerSelected(candidate.packageName) }
-                    }
-                    items(visibleIncompatible, key = { it.packageName }) { candidate ->
-                        ManagerPickerRow(
-                            title = candidate.label,
-                            subtitle = stringResource(R.string.manager_no_ksud),
-                            icon = candidate,
-                            selected = state.selectedManagerPackage == candidate.packageName,
-                            muted = true,
-                        ) { actions.onManagerSelected(candidate.packageName) }
-                    }
-                    if (incompatible.isNotEmpty()) {
-                        item {
-                            TextButton(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 8.dp, bottom = 4.dp),
-                                text = stringResource(
-                                    if (showAll) R.string.manager_hide_all else R.string.manager_show_all,
-                                ),
-                                onClick = { showAll = !showAll },
-                            )
-                        }
-                    }
-                }
-            }
-        },
-    )
-}
-
-@Composable
-private fun ManagerPickerRow(
-    title: String,
-    subtitle: String?,
-    icon: ManagerScanner.Candidate?,
-    selected: Boolean,
-    muted: Boolean = false,
-    onClick: () -> Unit,
-) {
-    val context = LocalContext.current
-    val pm = context.packageManager
-    val imageBitmap = remember(icon) {
-        icon?.let { candidate ->
-            runCatching {
-                val drawable = pm.getApplicationIcon(candidate.packageName)
-                val width = maxOf(drawable.intrinsicWidth, 1)
-                val height = maxOf(drawable.intrinsicHeight, 1)
-                android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888).also { bitmap ->
-                    drawable.setBounds(0, 0, width, height)
-                    drawable.draw(android.graphics.Canvas(bitmap))
-                }
-            }.getOrNull()
-        }?.asImageBitmap()
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .selectable(
-                selected = selected,
-                role = Role.RadioButton,
-                onClick = onClick,
-            )
-            .padding(horizontal = 24.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (imageBitmap != null) {
-            Image(
-                bitmap = imageBitmap,
-                contentDescription = null,
-                modifier = Modifier
-                    .size(40.dp)
-                    .padding(end = 0.dp),
-            )
-            Spacer(Modifier.width(12.dp))
-        }
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                color = if (muted) MiuixTheme.colorScheme.onBackgroundVariant else MiuixTheme.colorScheme.onBackground,
-            )
-            if (subtitle != null) {
-                Text(
-                    text = subtitle,
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onBackgroundVariant,
-                )
-            }
-        }
-        if (selected) {
-            Spacer(Modifier.width(8.dp))
-            Icon(
-                imageVector = Icons.Rounded.CheckCircleOutline,
-                contentDescription = null,
-                tint = MiuixTheme.colorScheme.primary,
-            )
-        }
-    }
 }
 
 @Composable
@@ -815,6 +669,14 @@ private fun MainContent(
         contentPadding = pageContentPadding(scaffoldPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (state.rootStatus.rooted && state.rootSuGranted == false) {
+            item(key = "root-permission") {
+                RootPermissionBanner(
+                    onClick = actions::onRestartApp,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
         item(key = "controls") {
             ControlPanel(
                 state = state,
@@ -822,22 +684,24 @@ private fun MainContent(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        item(key = "run") {
-            val dirtyBlocked = state.supportState == SupportState.DIRTY_REBOOT_REQUIRED
-            val genericRunnable = state.supportState == SupportState.GENERIC_AVAILABLE &&
-                state.probeQueue.isNotEmpty()
-            val runnable = !dirtyBlocked &&
-                (genericRunnable || (state.kernelSupported && state.executionHasProfile)) &&
-                (!state.shizukuEnabled || state.shizukuStatus == ShizukuStatus.READY)
-            RunButton(
-                running = state.running,
-                supported = runnable,
-                profileValid = !dirtyBlocked && (genericRunnable || state.profileInvalidPaths.isEmpty()),
-                labelRes = R.string.action_run,
-                onClick = actions::onRun,
-                onBlockedClick = actions::onProfileInvalid,
-                modifier = Modifier.fillMaxWidth(),
-            )
+        if (!state.rootStatus.rooted) {
+            item(key = "run") {
+                val dirtyBlocked = state.supportState == SupportState.DIRTY_REBOOT_REQUIRED
+                val genericRunnable = state.supportState == SupportState.GENERIC_AVAILABLE &&
+                    state.probeQueue.isNotEmpty()
+                val runnable = !dirtyBlocked &&
+                    (genericRunnable || (state.kernelSupported && state.executionHasProfile)) &&
+                    (!state.shizukuEnabled || state.shizukuStatus == ShizukuStatus.READY)
+                RunButton(
+                    running = state.running,
+                    supported = runnable,
+                    profileValid = !dirtyBlocked && (genericRunnable || state.profileInvalidPaths.isEmpty()),
+                    labelRes = R.string.action_run,
+                    onClick = actions::onRun,
+                    onBlockedClick = actions::onProfileInvalid,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
 }
@@ -858,19 +722,41 @@ private fun ControlPanel(
             profileValid = state.supportState == SupportState.GENERIC_AVAILABLE || state.profileInvalidPaths.isEmpty(),
             shizukuEnabled = state.shizukuEnabled,
             shizukuStatus = state.shizukuStatus,
+            rootStatus = state.rootStatus,
+            onRunClick = actions::onRun,
+            onRootedClick = { actions.onRootedCardClick(state.rootStatus.ksudVersion) },
             onParametersClick = actions::onOpenParameters,
             onShizukuClick = actions::onStatusClick,
             modifier = Modifier.fillMaxWidth(),
         )
+        if (state.rootStatus.rooted && state.rootSuGranted == true) {
+            Card(modifier = modifier.padding(top = 12.dp)) {
+                Column {
+                    SwitchPreference(
+                        checked = state.disableSystemUpdates,
+                        onCheckedChange = actions::onDisableSystemUpdatesChanged,
+                        title = stringResource(R.string.disable_system_updates_label),
+                        summary = stringResource(R.string.disable_system_updates_summary),
+                    )
+                    SwitchPreference(
+                        checked = state.wirelessAdbEnabled,
+                        onCheckedChange = actions::onWirelessAdbChanged,
+                        title = stringResource(R.string.wireless_adb_label),
+                        summary = stringResource(R.string.wireless_adb_summary),
+                    )
+                }
+            }
+        }
         DeviceInfoCard(
             deviceName = state.deviceName,
+            incremental = state.incremental,
             socName = state.socName,
             kernelRelease = state.kernelRelease,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 12.dp),
         )
-        Card(modifier = modifier.padding(top = 12.dp)) {
+        if (!state.rootStatus.rooted) Card(modifier = modifier.padding(top = 12.dp)) {
             val runnableStrategies = state.strategies.filter { it.runnable }
             if (runnableStrategies.size > 1 ||
                 runnableStrategies.any { it.tier != org.lsposed.lsprivilege.data.profile.StrategyTier.EXACT_VERIFIED }
@@ -893,15 +779,6 @@ private fun ControlPanel(
                     onSelectedIndexChange = actions::onStrategySelected,
                 )
             }
-            val chosenLabel = state.managerCandidates
-                .firstOrNull { it.packageName == state.selectedManagerPackage }
-                ?.label
-                ?: state.selectedManagerPackage
-            ArrowPreference(
-                title = stringResource(R.string.manager_label),
-                summary = chosenLabel ?: stringResource(R.string.manager_summary_auto),
-                onClick = actions::onOpenManagerPicker,
-            )
             if (state.activeCapabilities.needsCpuPair && state.cpuPairLabels.isNotEmpty()) {
                 val customPair = state.customCpuPair
                 val customSummary = customPair?.let {
@@ -966,16 +843,30 @@ private fun ActivationStatusCard(
     profileValid: Boolean,
     shizukuEnabled: Boolean,
     shizukuStatus: ShizukuStatus,
+    rootStatus: RootStatus,
+    onRunClick: () -> Unit,
+    onRootedClick: () -> Unit,
     onParametersClick: () -> Unit,
     onShizukuClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val rooted = rootStatus.rooted
     val dirtyReboot = supportState == SupportState.DIRTY_REBOOT_REQUIRED
     val genericMode = supportState == SupportState.GENERIC_AVAILABLE
     val accessReady = !shizukuEnabled || shizukuStatus == ShizukuStatus.READY
     val ready = !dirtyReboot && supported && profileAvailable && profileValid && accessReady
     val missing = !dirtyReboot && (!supported || !profileAvailable)
     val (backgroundColor, title, icon) = when {
+        rooted -> Triple(
+            when {
+                MiuixTheme.isDynamicColor -> MiuixTheme.colorScheme.secondaryContainer
+                isSystemInDarkTheme() -> Color(0xFF1A3825)
+                else -> Color(0xFFDFFAE4)
+            },
+            R.string.root_status_rooted_title,
+            Icons.Rounded.CheckCircleOutline,
+        )
+
         dirtyReboot -> Triple(
             when {
                 MiuixTheme.isDynamicColor -> MiuixTheme.colorScheme.errorContainer
@@ -1023,6 +914,10 @@ private fun ActivationStatusCard(
         )
     }
     val summaryText = when {
+        rooted -> stringResource(
+            R.string.root_status_rooted_summary,
+            rootStatus.ksudVersion ?: "unknown",
+        )
         dirtyReboot -> buildString {
             append(stringResource(R.string.kernel_dirty_reboot_summary))
             if (!dirtyBootReason.isNullOrBlank()) {
@@ -1042,7 +937,9 @@ private fun ActivationStatusCard(
         else -> stringResource(R.string.shizuku_status_not_running)
     }
     val action = when {
+        rooted -> onRootedClick
         dirtyReboot -> onParametersClick
+        ready -> onRunClick
         supported && profileAvailable && profileValid && !accessReady -> onShizukuClick
         else -> onParametersClick
     }
@@ -1103,8 +1000,41 @@ private fun ActivationStatusCard(
 }
 
 @Composable
+private fun RootPermissionBanner(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        insideMargin = PaddingValues(16.dp),
+        colors = CardDefaults.defaultColors(
+            color = MiuixTheme.colorScheme.errorContainer,
+            contentColor = MiuixTheme.colorScheme.onErrorContainer,
+        ),
+        onClick = onClick,
+        showIndication = true,
+        pressFeedbackType = PressFeedbackType.Tilt,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = stringResource(R.string.root_permission_title),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MiuixTheme.colorScheme.onErrorContainer,
+            )
+            Text(
+                text = stringResource(R.string.root_permission_summary),
+                fontSize = 13.sp,
+                color = MiuixTheme.colorScheme.onErrorContainer,
+            )
+        }
+    }
+}
+
+@Composable
 private fun DeviceInfoCard(
     deviceName: String,
+    incremental: String,
     socName: String,
     kernelRelease: String,
     modifier: Modifier = Modifier,
@@ -1129,6 +1059,10 @@ private fun DeviceInfoCard(
                 DeviceInfoItem(
                     title = stringResource(R.string.kernel_label),
                     value = kernelRelease,
+                )
+                DeviceInfoItem(
+                    title = stringResource(R.string.incremental_label),
+                    value = incremental,
                 )
             }
         }

@@ -7,6 +7,7 @@
 #include "session/backend/cve_2026_143466/engine_params.h"
 #include "session/backend/dirty_frag/engine_params.h"
 #include "session/exploit_session.hpp"
+#include "session/root_preflight.hpp"
 
 #include <cassert>
 #include <cstdio>
@@ -28,6 +29,8 @@ int32_t main(void) {
     decoded.uar143466.selinux_state = 0xffffffc00a942198ULL;
     decoded.uar143466.uds_order = 3;
     decoded.uar143466.event_mm_page_alloc = 221;
+
+    assert(!session::should_skip_rooted_attack(true));
 
     auto &session = session::g_exploit_session;
     session.active_offsets = &decoded;
