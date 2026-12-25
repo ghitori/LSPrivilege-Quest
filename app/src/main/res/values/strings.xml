@@ -272,8 +272,8 @@
     <string name="root_permission_summary">Grant root permission to this app in KernelSU, then tap here to restart the app</string>
     <string name="disable_system_updates_label">Disable System Updates</string>
     <string name="disable_system_updates_summary">Persists the OTA-disable properties permanently; manual upgrades via Recovery remain available</string>
-    <string name="wireless_adb_label">Enable Wi-Fi Debugging</string>
-    <string name="wireless_adb_summary">Permanently enables ADB over Wi-Fi; remains active after reboot and supports Shizuku auto-authorization</string>
+    <string name="wireless_adb_label">Enable ADB Wi-Fi Debugging</string>
+    <string name="wireless_adb_summary">Writes the ADB Wi-Fi debugging port to a persist property; remains active after reboot and supports Shizuku auto-authorization</string>
     <string name="root_tool_operation_failed">Operation failed; check root permission</string>
     <string name="root_status_rooted_title">Working</string>
     <string name="root_status_rooted_summary">KernelSU kernel version: %1$s</string>

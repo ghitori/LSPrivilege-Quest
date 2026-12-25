@@ -35,5 +35,7 @@ Profiles live in `app/src/main/assets/kernel_profiles/`. See the [handover guide
 
 - [`kernel/`](kernel/README.md) is licensed under [GPL-2.0-only](kernel/LICENSE).
 - All other parts are licensed under [GPL-3.0-or-later](LICENSE).
+- This fork is based on [LSPosed/LSPrivilege](https://github.com/LSPosed/LSPrivilege).
+- KernelSU integration relies on [tiann/KernelSU](https://github.com/tiann/KernelSU).
 - Dirty Frag (CVE-2026-43284) is based on [diabl0w/DFRoot](https://github.com/diabl0w/DFRoot).
 - UAR (CVE-2026-143466) is based on [RebirthRoot](https://github.com/xplicit-dev/RebirthRoot).

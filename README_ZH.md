@@ -35,5 +35,7 @@ python3 build.py profiles
 
 - [`kernel/`](kernel/README.md) 采用 [GPL-2.0-only](kernel/LICENSE)。
 - 其余部分采用 [GPL-3.0-or-later](LICENSE)。
+- 本项目基于 [LSPosed/LSPrivilege](https://github.com/LSPosed/LSPrivilege) 修改。
+- KernelSU 集成依赖 [tiann/KernelSU](https://github.com/tiann/KernelSU)。
 - Dirty Frag（CVE-2026-43284）基于 [diabl0w/DFRoot](https://github.com/diabl0w/DFRoot)。
 - UAR（CVE-2026-143466）基于 [RebirthRoot](https://github.com/xplicit-dev/RebirthRoot)。

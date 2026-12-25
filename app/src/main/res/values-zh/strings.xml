@@ -272,8 +272,8 @@
     <string name="root_permission_summary">请在 KernelSU 中授予本应用 root 权限，完成后点击此处重启应用</string>
     <string name="disable_system_updates_label">禁止系统更新</string>
     <string name="disable_system_updates_summary">将禁止 OTA 更新写入 persist 属性，永久生效；仍可通过 Recovery 手动升级</string>
-    <string name="wireless_adb_label">启用 Wi-Fi 调试</string>
-    <string name="wireless_adb_summary">永久启用 ADB Wi-Fi 调试，重启后仍然生效，可用于 Shizuku 自动授权</string>
+    <string name="wireless_adb_label">启用 ADB Wi-Fi 调试</string>
+    <string name="wireless_adb_summary">将 ADB Wi-Fi 调试端口写入 persist 属性，重启后仍然生效，可用于 Shizuku 自动授权</string>
     <string name="root_tool_operation_failed">操作失败，请检查 root 权限</string>
     <string name="root_status_rooted_title">工作中</string>
     <string name="root_status_rooted_summary">KernelSU 内核版本: %1$s</string>
