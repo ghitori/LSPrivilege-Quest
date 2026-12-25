@@ -33,15 +33,6 @@ data class BackendCapabilities(
     }
 }
 
-enum class FieldValueKind { INT, BOOL, ENUM, TEXT }
-
-data class FieldDescriptor(
-    val path: String,
-    val kind: FieldValueKind = FieldValueKind.INT,
-    val required: Boolean = false,
-    val enumOptions: List<String> = emptyList(),
-)
-
 interface BackendProfileSpec {
     val kind: BackendKind
     val defaultFrontend: FrontendKind
@@ -69,20 +60,10 @@ object BackendRegistry {
         "requires",
     )
 
-    val CommonHandoffExecutionPaths: List<String> = listOf(
-        "execution.handoff.pre_dispatch_settle_ms",
-        "execution.handoff.module_poll_attempts",
-        "execution.handoff.module_poll_interval_ms",
-        "execution.handoff.enforce_poll_attempts",
-        "execution.handoff.enforce_poll_interval_ms",
-    )
-
     fun specFor(kind: BackendKind): BackendProfileSpec = when (kind) {
         BackendKind.DirtyFrag -> DirtyFragSpec
         BackendKind.Cve2026_143466 -> Cve2026_143466Spec
     }
-
-    fun allSpecs(): List<BackendProfileSpec> = BackendKind.entries.map(::specFor)
 }
 
 abstract class RouteConfigBackendSpec(
@@ -171,7 +152,7 @@ object DirtyFragSpec : RouteConfigBackendSpec(
     kind = BackendKind.DirtyFrag,
     allowedRoutes = listOf(RouteKind.DIRTY_FRAG),
     routeKeys = DirtyFragRouteFields.keys,
-    zeroAllowedKeys = setOf("soft_reboot", "disable_modules", "vendor_target_index", "hook_target_index"),
+    zeroAllowedKeys = setOf("disable_modules", "vendor_target_index", "hook_target_index"),
     runSteps = listOf("preflight", "patch_helper", "patch_module", "patch_hook", "trigger", "handoff"),
 )
 
@@ -181,11 +162,3 @@ object Cve2026_143466Spec : RouteConfigBackendSpec(
     routeKeys = Uar143466RouteFields.keys,
     runSteps = listOf("leak", "triggers", "oracle", "write", "handoff"),
 )
-
-fun integralValue(value: Any?): Long? = when (value) {
-    is Byte -> value.toLong()
-    is Short -> value.toLong()
-    is Int -> value.toLong()
-    is Long -> value
-    else -> null
-}

@@ -183,13 +183,6 @@ data class ProfileConfig(
     }
 }
 
-data class KernelOffsets(
-    val release: String,
-    val scalars: Map<String, Long?>,
-    val symbols: Map<String, Long?>,
-    val structFields: Map<String, Long?>,
-)
-
 sealed interface OffsetImportResult {
     data class Imported(val releases: List<String>) : OffsetImportResult
     data class RequiresOverwrite(val releases: List<String>) : OffsetImportResult

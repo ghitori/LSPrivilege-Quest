@@ -42,7 +42,6 @@ class NewBackendProfileTest {
             patch_retry_delay_us = 1000
             marker_timeout_ms = 10000
             trigger_delay_us = 500000
-            soft_reboot = 0
             disable_modules = 0
           }
         }

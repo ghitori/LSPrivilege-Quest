@@ -15,7 +15,6 @@
 namespace lsprivilege::config {
     /* Capacities match the historical fixed buffers (content bytes + NUL). */
     inline constexpr size_t kHomeDirCapacity = 256;
-    inline constexpr size_t kRootScriptPathCapacity = 300;
 
     /* Copy at most capacity-1 bytes (the previous snprintf truncation), then drop
  * trailing slashes but never the root slash itself. */
@@ -31,15 +30,6 @@ namespace lsprivilege::config {
         return result;
     }
 
-    /* home_dir + "/.lsprivilege_root.sh", truncated to the root-script capacity. */
-    [[nodiscard]] inline std::string root_script_file(std::string_view home_dir) {
-        std::string result(home_dir);
-        result += "/.lsprivilege_root.sh";
-        if (result.size() > kRootScriptPathCapacity - 1) {
-            result.resize(kRootScriptPathCapacity - 1);
-        }
-        return result;
-    }
 } // namespace lsprivilege::config
 
 #endif

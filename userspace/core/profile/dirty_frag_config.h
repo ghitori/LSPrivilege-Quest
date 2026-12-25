@@ -17,7 +17,6 @@ typedef struct lspriv_dirty_frag_config {
     uint64_t marker_timeout_ms;
     uint64_t trigger_delay_us;
     /* Bootstrap flags (written to the prefs XML consumed by bootstrap). */
-    uint64_t soft_reboot;
     uint64_t disable_modules;
 } lspriv_dirty_frag_config;
 

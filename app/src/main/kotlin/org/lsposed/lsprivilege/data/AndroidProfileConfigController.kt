@@ -66,13 +66,6 @@ internal class AndroidProfileConfigController(
         return buildProfileConfig(deviceRelease, deviceRelease, full, baseline, advanced)
     }
 
-    /** Loads a normalized v1/v2 [StrategyDescriptor] (including generic strategies without fixed release). */
-    override suspend fun loadForStrategy(
-        descriptor: StrategyDescriptor,
-        deviceRelease: String,
-        pair: CpuPair?,
-    ): ProfileConfig = loadStrategy(descriptor, deviceRelease, pair)
-
     fun loadStrategy(
         descriptor: StrategyDescriptor,
         deviceRelease: String,
@@ -165,161 +158,6 @@ internal class AndroidProfileConfigController(
             allowedRoutes = spec.allowedRoutes.map { it.token },
             capabilities = spec.capabilities,
         )
-    }
-
-    /**
-     * Kotlin-side geometry/credential validation. The profile declares its
-     * route explicitly; fields that belong to other routes may stay absent.
-     */
-    private fun validateProfileFields(
-        profile: ValueMap,
-        explicitRoute: String?,
-        fallbackTo: String?,
-    ): Set<String> {
-        val invalid = mutableSetOf<String>()
-        fun value(path: String): Long? = profile.getLongAt(path)
-        fun requireNonZero(vararg paths: String) {
-            paths.forEach { path ->
-                val current = value(path)
-                if (current == null || current == 0L) invalid += path
-            }
-        }
-
-        /* The route is profile-controlled: a missing or unknown branch is
-         * invalid. Legacy documents get their route from the converter, so an
-         * unresolved route here means the profile is genuinely broken. */
-        val route = explicitRoute?.takeIf { it in ProfileConfig.Routes }
-        if (route == null) invalid += "route"
-
-        requireNonZero(*RouteCommonRequired.toTypedArray())
-        val major = value("kernel_major")
-        if (major != 5L && major != 6L) invalid += "kernel_major"
-
-        val copySize = value("cred.copy_size")
-        if (copySize == null || copySize == 0L) invalid += "cred.copy_size"
-        /* Absent cred.usage_offset decodes as 0 and passes, exactly like native. */
-        val usageOffset = value("cred.usage_offset") ?: 0L
-        if (copySize != null && usageOffset + SizeofU32 > copySize) {
-            invalid += "cred.usage_offset"
-        }
-
-        val capsCount = value("cred.caps_count")
-        val capsOffset = value("cred.caps_offset")
-        if (capsCount == null || capsCount == 0L) invalid += "cred.caps_count"
-        if (copySize != null && capsCount != null && capsOffset != null &&
-            capsOffset + capsCount * SizeofU64 > copySize
-        ) {
-            invalid += "cred.caps_offset"
-            invalid += "cred.caps_count"
-        }
-
-        val refCount = value("cred.ref_count") ?: 0L
-        if (refCount > 4) invalid += "cred.ref_count"
-        for (index in 0 until 4) {
-            if (index >= refCount) break
-            val image = value("cred.ref${index}_image")
-            if (image == null || image == 0L) invalid += "cred.ref${index}_image"
-            val offset = value("cred.ref${index}_offset")
-            if (copySize != null && offset != null && offset + SizeofU64 > copySize) {
-                invalid += "cred.ref${index}_offset"
-            }
-        }
-
-        val routePrefix = route?.let { "route.$it" } ?: "route"
-        val fallbackPrefix = fallbackTo?.takeIf { it != "none" }
-            ?.let { "fallback.route.$it" }
-        when (route) {
-            "tcp_zerocopy" -> {
-                val compact = value("$routePrefix.compact_waiter")
-                if (compact == null || compact == 0L) {
-                    invalid += "$routePrefix.compact_waiter"
-                } else if (compact < 0L || compact > 0xffL) {
-                    invalid += "$routePrefix.compact_waiter"
-                }
-            }
-
-            "select_stack" -> {
-                val shift = value("$routePrefix.waiter_shift")
-                if (shift == null ||
-                    shift < Int.MIN_VALUE.toLong() || shift > Int.MAX_VALUE.toLong()
-                ) {
-                    invalid += "$routePrefix.waiter_shift"
-                }
-            }
-
-            "multicast_waiter" -> {
-                for (field in RouteMulticastFields) {
-                    val current = value("$routePrefix.$field")
-                    if (current == null || current == 0L) {
-                        invalid += "$routePrefix.$field"
-                    } else if (current < 0L || current > UInt.MAX_VALUE.toLong()) {
-                        invalid += "$routePrefix.$field"
-                    }
-                }
-                val compact = value("$routePrefix.compact_waiter")
-                if (compact == null || compact == 0L) {
-                    invalid += "$routePrefix.compact_waiter"
-                } else if (compact < 0L || compact > 0xffL) {
-                    invalid += "$routePrefix.compact_waiter"
-                }
-                requireNonZero(
-                    "kernelsnitch.mm_struct_sz",
-                    "offset.empty_zero_page",
-                    "cred.ref_count",
-                )
-                if (copySize != null && copySize < 0xa0L) invalid += "cred.copy_size"
-                val waiterOff = value("$routePrefix.waiter_off")
-                if (waiterOff == null || waiterOff <= 0L || waiterOff > Int.MAX_VALUE.toLong()) {
-                    invalid += "$routePrefix.waiter_off"
-                }
-                val bufferSize = value("$routePrefix.buffer_size")
-                val lockOffset = value("$routePrefix.lock_offset")
-                if (waiterOff != null && waiterOff > 0L && waiterOff <= Int.MAX_VALUE.toLong() &&
-                    bufferSize != null && bufferSize in 0L..UInt.MAX_VALUE.toLong() &&
-                    lockOffset != null && lockOffset in 0L..UInt.MAX_VALUE.toLong() &&
-                    waiterOff + lockOffset + SizeofU64 > bufferSize
-                ) {
-                    invalid += "$routePrefix.waiter_off"
-                    invalid += "$routePrefix.lock_offset"
-                    invalid += "$routePrefix.buffer_size"
-                }
-            }
-        }
-        if (fallbackTo != null && fallbackTo != "none" && fallbackTo !in ProfileConfig.Routes) {
-            invalid += "fallback.to"
-        } else if (fallbackPrefix != null) {
-            when (fallbackTo) {
-                "tcp_zerocopy" -> {
-                    val compact = value("$fallbackPrefix.compact_waiter")
-                    if (compact == null || compact == 0L) {
-                        invalid += "$fallbackPrefix.compact_waiter"
-                    } else if (compact < 0L || compact > 0xffL) {
-                        invalid += "$fallbackPrefix.compact_waiter"
-                    }
-                }
-
-                "select_stack" -> {
-                    val shift = value("$fallbackPrefix.waiter_shift")
-                    if (shift == null ||
-                        shift < Int.MIN_VALUE.toLong() || shift > Int.MAX_VALUE.toLong()
-                    ) {
-                        invalid += "$fallbackPrefix.waiter_shift"
-                    }
-                }
-
-                "multicast_waiter" -> {
-                    for (field in RouteMulticastFields) {
-                        val current = value("$fallbackPrefix.$field")
-                        if (current == null || current == 0L) {
-                            invalid += "$fallbackPrefix.$field"
-                        } else if (current < 0L || current > UInt.MAX_VALUE.toLong()) {
-                            invalid += "$fallbackPrefix.$field"
-                        }
-                    }
-                }
-            }
-        }
-        return invalid
     }
 
     /** The single branch key declared under "route" (string legacy allowed). */
@@ -801,46 +639,6 @@ internal class AndroidProfileConfigController(
             .map { "execution.routes.$route.$it" }
     }
 
-    /**
-     * Fills every field of the shared geometry and the active route with an
-     * explicit `null` when the resolved profile omitted it, so the advanced
-     * editor always presents the complete editable surface.
-     */
-    private fun completeProfileFields(
-        profile: ValueMap,
-        route: String?,
-        fallbackTo: String?,
-    ): ValueMap {
-        val out = profile.copyValue().asValueMap() ?: return profile
-        if (!out.containsKey("kernel_phys_load")) out["kernel_phys_load"] = null
-        if (!out.containsKey("kernel_phys_offset")) out["kernel_phys_offset"] = null
-        completeSection(out, "task_struct", TaskStructFieldNames)
-        completeSection(out, "cred", CredFieldNames)
-        completeSection(out, "offset", OffsetFieldNames)
-        completeSection(out, "kernelsnitch", KernelsnitchFieldNames)
-        route?.let { completeRouteBranch(out["route"].asValueMap(), it) }
-        if (fallbackTo != null && fallbackTo != "none") {
-            completeRouteBranch(
-                out["fallback"].asValueMap()?.get("route").asValueMap(),
-                fallbackTo,
-            )
-        }
-        return out
-    }
-
-    private fun completeSection(out: ValueMap, section: String, fields: List<String>) {
-        val target = out[section].asValueMap() ?: valueMapOf().also { out[section] = it }
-        for (field in fields) if (!target.containsKey(field)) target[field] = null
-    }
-
-    private fun completeRouteBranch(container: ValueMap?, route: String) {
-        val fields = RouteBranchFields[route] ?: return
-        val containerMap = container ?: return
-        val branch = containerMap[route].asValueMap()
-            ?: valueMapOf().also { containerMap[route] = it }
-        for (field in fields) if (!branch.containsKey(field)) branch[field] = null
-    }
-
     private fun buildTree(
         node: ValueMap,
         prefix: String,
@@ -980,29 +778,6 @@ internal class AndroidProfileConfigController(
 
     internal companion object {
         private const val BuiltinDirectory = "kernel_profiles"
-        private val RouteCommonRequired = listOf(
-            "offset.init_task", "offset.init_cred", "offset.root_task_group", "offset.selinux_enforcing",
-            "task_struct.prio", "task_struct.pi_lock", "task_struct.pi_waiters", "task_struct.pi_blocked_on",
-            "task_struct.cred", "task_struct.seccomp",
-        )
-        /** Full shared-geometry field universes (native `kTask`/`kCred`/`kOffset`). */
-        private val TaskStructFieldNames = listOf(
-            "prio", "normal_prio", "sched_task_group", "pi_lock", "pi_waiters", "pi_top_task",
-            "pi_blocked_on", "pid", "tgid", "atomic_flags", "real_cred", "cred", "comm", "tasks",
-            "seccomp",
-        )
-        private val CredFieldNames = listOf(
-            "copy_size", "usage_offset", "usage_value", "caps_offset", "caps_count", "caps_value",
-            "ref_count", "ref0_offset", "ref1_offset", "ref2_offset", "ref3_offset",
-            "ref0_image", "ref1_image", "ref2_image", "ref3_image",
-        )
-        private val OffsetFieldNames = listOf(
-            "init_task", "init_cred", "empty_zero_page", "root_task_group", "selinux_enforcing",
-            "selinux_blob_sizes", "security_hook_heads", "slide_nfulnl_logger", "slide_loggers_0_1",
-            "slide_boot_id",
-        )
-        private val KernelsnitchFieldNames = listOf("collisions", "mm_struct_sz")
-
         /** Fields each route branch carries, used to seed a switched-to route. */
         private val RouteBranchFields = mapOf(
             "tcp_zerocopy" to listOf("compact_waiter"),
@@ -1012,11 +787,6 @@ internal class AndroidProfileConfigController(
                 "compact_waiter",
             ),
         )
-        private val RouteMulticastFields = listOf(
-            "buffer_size", "task_offset", "lock_offset",
-        )
-        private const val SizeofU32 = 4L
-        private const val SizeofU64 = 8L
         private const val PrefBuiltinRelease = "debug_builtin_release"
         private const val PrefActiveUserProfile = "active_user_profile"
         const val PrefDebugProfileOverrides = "debug_profile_overrides"

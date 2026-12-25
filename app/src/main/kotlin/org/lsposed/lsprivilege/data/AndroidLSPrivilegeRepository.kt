@@ -86,10 +86,6 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
             else -> ProbeOutcome.DirtyFailure(exitCode, "exit code $exitCode")
         }
 
-        /* U01-S14: per-run KernelSU log name; the resolved path travels to
-         * the native process via LSPRIVILEGE_KSU_LOG. */
-        fun ksuLogName(runStamp: Long) = "lsprivilege-ksu-$runStamp.log"
-
         /* Every run's stdout/stderr is redirected here (export or not), so the
          * previous run can be inspected on the next start-up. */
         const val NativeLogFileName = ".lsprivilege_native.log"

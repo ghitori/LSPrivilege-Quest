@@ -27,7 +27,7 @@ class RouteCatalogAgreementTest {
 
     @Test
     fun `route field tables have expected keys`() {
-        assertEquals(8, DirtyFragRouteFields.keys.size)
+        assertEquals(7, DirtyFragRouteFields.keys.size)
         assertEquals(57, Uar143466RouteFields.keys.size)
         assertEquals("vendor_target_index", DirtyFragRouteFields.keys.first())
         assertEquals("fake_dummy", Uar143466RouteFields.keys.last())

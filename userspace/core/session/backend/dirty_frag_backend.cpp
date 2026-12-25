@@ -56,10 +56,8 @@ namespace lsprivilege::session::backend {
             std::fprintf(f,
                          "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n"
                          "<map>\n"
-                         "    <boolean name=\"soft_reboot\" value=\"%s\" />\n"
                          "    <boolean name=\"disable_modules\" value=\"%s\" />\n"
                          "</map>\n",
-                         cfg.soft_reboot ? "true" : "false",
                          cfg.disable_modules ? "true" : "false");
             std::fclose(f);
             return true;
