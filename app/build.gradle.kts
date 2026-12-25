@@ -16,7 +16,7 @@ val repoBuildDir = layout.projectDirectory.dir("../build")
 layout.buildDirectory.set(repoBuildDir.dir("app"))
 
 val appName = "LSPrivilege"
-val appVersionName = "0.2"
+val appVersionName = "0.3"
 
 val gitVersionCode = runCatching {
     providers.exec {

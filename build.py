@@ -31,7 +31,7 @@ IS_WINDOWS = os.name == "nt"
 
 # ksud release source. The download URL is assembled at runtime from these two constants.
 KSUD_PROJECT_URL = "https://github.com/ghitori/quest3su_kernel_module"
-KSUD_TAG = "KernelSU-v3.3.1-eureka"
+KSUD_TAG = "KernelSU-v3.3.2-eureka"
 # Real ksud is bound by device model + kernel series (for example quest3-5.10).
 KSUD_ASSET_TARGETS = (
     BUILD_ASSETS / "ksud_real" / "quest3-5.10" / "ksud",

@@ -36,11 +36,13 @@ internal class RootShell {
     suspend fun isSystemUpdateDisabled(): Boolean? = withContext(Dispatchers.IO) {
         val disableOta = readProperty(DISABLE_OTA_PROPERTY) ?: return@withContext null
         val otaEnabled = readProperty(OTA_ENABLED_PROPERTY) ?: return@withContext null
-        val disabled = systemUpdateDisabledValues(disableOta, otaEnabled)
+        val rlsuEnabled = readProperty(RLSU_ENABLED_PROPERTY) ?: return@withContext null
+        val disabled = systemUpdateDisabledValues(disableOta, otaEnabled, rlsuEnabled)
         if (disabled) {
-            val disableOtaSet = lastNonEmptyLine(disableOta) == DISABLE_OTA_DISABLED
-            val otaSet = lastNonEmptyLine(otaEnabled) == OTA_ENABLED_DISABLED
-            if (!disableOtaSet || !otaSet) setSystemUpdateProps(true)
+            val normalized = isDisableOtaDisabled(disableOta) &&
+                isOtaEnabledDisabled(otaEnabled) &&
+                isRlsuEnabledDisabled(rlsuEnabled)
+            if (!normalized) setSystemUpdateProps(true)
         }
         disabled
     }
@@ -58,10 +60,12 @@ internal class RootShell {
     private fun setSystemUpdateProps(disabled: Boolean): Boolean {
         val command = if (disabled) {
             "setprop $DISABLE_OTA_PROPERTY $DISABLE_OTA_DISABLED && " +
-                "setprop $OTA_ENABLED_PROPERTY $OTA_ENABLED_DISABLED"
+                "setprop $OTA_ENABLED_PROPERTY $OTA_ENABLED_DISABLED && " +
+                "setprop $RLSU_ENABLED_PROPERTY $RLSU_ENABLED_DISABLED"
         } else {
             "setprop $DISABLE_OTA_PROPERTY $DISABLE_OTA_ALLOWED && " +
-                "setprop $OTA_ENABLED_PROPERTY $OTA_ENABLED_ALLOWED"
+                "setprop $OTA_ENABLED_PROPERTY $OTA_ENABLED_ALLOWED && " +
+                "setprop $RLSU_ENABLED_PROPERTY $RLSU_ENABLED_ALLOWED"
         }
         val result = runSuCommand(command, COMMAND_TIMEOUT_SECONDS) ?: return false
         return result.success
@@ -116,10 +120,13 @@ internal class RootShell {
         private const val WIRELESS_ADB_PORT = "5555"
         private const val DISABLE_OTA_PROPERTY = "persist.debug.oculus.disableota"
         private const val OTA_ENABLED_PROPERTY = "persist.ovr.ota.enabled"
+        private const val RLSU_ENABLED_PROPERTY = "persist.ovr.rlsu.enabled"
         private const val DISABLE_OTA_DISABLED = "1"
         private const val DISABLE_OTA_ALLOWED = "0"
         private const val OTA_ENABLED_DISABLED = "0"
         private const val OTA_ENABLED_ALLOWED = "1"
+        private const val RLSU_ENABLED_DISABLED = "1"
+        private const val RLSU_ENABLED_ALLOWED = "0"
         private const val SU_TIMEOUT_SECONDS = 20L
         private const val COMMAND_TIMEOUT_SECONDS = 10L
 
@@ -131,8 +138,21 @@ internal class RootShell {
             return value.isNotEmpty() && value != "0"
         }
 
-        internal fun systemUpdateDisabledValues(disableOta: String, otaEnabled: String): Boolean =
-            lastNonEmptyLine(disableOta) == DISABLE_OTA_DISABLED ||
-                lastNonEmptyLine(otaEnabled) == OTA_ENABLED_DISABLED
+        private fun isDisableOtaDisabled(value: String): Boolean =
+            lastNonEmptyLine(value).let { it == DISABLE_OTA_DISABLED || it.equals("true", ignoreCase = true) }
+
+        private fun isOtaEnabledDisabled(value: String): Boolean =
+            lastNonEmptyLine(value).let { it == OTA_ENABLED_DISABLED || it.equals("false", ignoreCase = true) }
+
+        private fun isRlsuEnabledDisabled(value: String): Boolean =
+            lastNonEmptyLine(value).let { it == RLSU_ENABLED_DISABLED || it.equals("true", ignoreCase = true) }
+
+        internal fun systemUpdateDisabledValues(
+            disableOta: String,
+            otaEnabled: String,
+            rlsuEnabled: String,
+        ): Boolean = isDisableOtaDisabled(disableOta) ||
+            isOtaEnabledDisabled(otaEnabled) ||
+            isRlsuEnabledDisabled(rlsuEnabled)
     }
 }
