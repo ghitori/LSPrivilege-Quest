@@ -16,6 +16,7 @@ import re
 import shutil
 import subprocess
 import sys
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -24,8 +25,17 @@ USERSPACE_DIR = ROOT / "userspace"
 EXTRACT_DIR = ROOT / "tools" / "extract_rs"
 BUILD_DIR = ROOT / "build"
 JNILIBS_ARM64 = BUILD_DIR / "jniLibs" / "arm64-v8a"
+BUILD_ASSETS = BUILD_DIR / "assets"
 DEFAULT_API = 35
 IS_WINDOWS = os.name == "nt"
+
+# ksud release source. The download URL is assembled at runtime from these two constants.
+KSUD_PROJECT_URL = "https://github.com/ghitori/quest3su_kernel_module"
+KSUD_TAG = "KernelSU-v3.3.1-eureka"
+# Real ksud is bound by device model + kernel series (for example quest3-5.10).
+KSUD_ASSET_TARGETS = (
+    BUILD_ASSETS / "ksud_real" / "quest3-5.10" / "ksud",
+)
 
 
 def fail(msg: str) -> None:
@@ -47,6 +57,45 @@ def run(
     proc = subprocess.run(cmd, cwd=str(cwd), env=merged_env)
     if proc.returncode != 0:
         sys.exit(proc.returncode)
+
+
+def ksud_download_url() -> str:
+    return f"{KSUD_PROJECT_URL}/releases/download/{KSUD_TAG}/ksud"
+
+
+def is_valid_ksud(path: Path) -> bool:
+    try:
+        with path.open("rb") as handle:
+            return path.stat().st_size > 0 and handle.read(4) == b"\x7fELF"
+    except OSError:
+        return False
+
+
+def download_ksud() -> None:
+    url = ksud_download_url()
+    cache = BUILD_DIR / "downloads" / "ksud" / f"{KSUD_TAG}.ksud"
+    if not is_valid_ksud(cache):
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        temp = cache.with_name(f".{cache.name}.tmp-{os.getpid()}")
+        print(f"+ [ksud] downloading {url}", flush=True)
+        request = urllib.request.Request(url, headers={"User-Agent": "LSPrivilege-build"})
+        try:
+            with urllib.request.urlopen(request, timeout=120) as response, temp.open("wb") as handle:
+                shutil.copyfileobj(response, handle)
+        except Exception as error:
+            temp.unlink(missing_ok=True)
+            fail(f"failed to download ksud from {url}: {error}")
+        if not is_valid_ksud(temp):
+            temp.unlink(missing_ok=True)
+            fail(f"downloaded ksud is not a valid ELF binary: {url}")
+        temp.replace(cache)
+
+    if BUILD_ASSETS.exists():
+        shutil.rmtree(BUILD_ASSETS)
+    for target in KSUD_ASSET_TARGETS:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(cache, target)
+    print(f"+ [ksud] staged {KSUD_TAG} ksud into build/assets", flush=True)
 
 
 def read_local_properties() -> dict[str, str]:
@@ -338,6 +387,7 @@ def cmd_extract(args: argparse.Namespace) -> None:
 
 
 def cmd_apk(args: argparse.Namespace) -> None:
+    download_ksud()
     if not args.skip_native:
         cmd_userspace(argparse.Namespace(api=args.api, no_stage=False))
         cmd_extract(argparse.Namespace(api=args.api, android=True, features=[], no_stage=False))
@@ -366,6 +416,7 @@ def cmd_test(args: argparse.Namespace) -> None:
     if run_dataflow:
         run(["make", "-C", str(USERSPACE_DIR), "host-attack-dataflow-test"])
     if run_kotlin:
+        download_ksud()
         extra = ["--no-daemon"] if args.no_daemon else []
         run([*gradlew_cmd(), ":profile-core:test", "testDebugUnitTest", *extra], cwd=APP_DIR)
     if run_rust:

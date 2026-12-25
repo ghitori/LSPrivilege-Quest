@@ -8,11 +8,11 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "session/backend/handoff_kmi.h"
+
 #define BLKROSET   0x125d
 #define KSUD_STAGE "/data/user/0/com.ghitori.lsprivilege/files/dirty_frag/ksud"
-#define KSUD       "/data/adb/ksud"
 #define PREFS_PATH "/data/user/0/com.ghitori.lsprivilege/files/dirty_frag/prefs.xml"
-#define KMI_PATH   "/data/user/0/com.ghitori.lsprivilege/files/dirty_frag/kmi"
 #define MODULES_DIR "/data/adb/modules"
 
 static int pref_true(const char *buf, const char *key)
@@ -26,12 +26,8 @@ static int pref_true(const char *buf, const char *key)
     return v && tag_end && v < tag_end;
 }
 
-static int read_prefs(char *su_manager, size_t su_manager_size, int *soft_reboot,
-                      int *disable_modules)
+static int read_prefs(int *disable_modules)
 {
-    if (su_manager_size > 0)
-        su_manager[0] = '\0';
-    *soft_reboot = 0;
     *disable_modules = 0;
 
     int fd = open(PREFS_PATH, O_RDONLY);
@@ -43,43 +39,7 @@ static int read_prefs(char *su_manager, size_t su_manager_size, int *soft_reboot
     if (n <= 0) return 0;
     buf[n] = '\0';
 
-    char *p = strstr(buf, "name=\"su_manager\">");
-    if (p) {
-        p += strlen("name=\"su_manager\">");
-        char *end = strchr(p, '<');
-        if (end) {
-            size_t len = end - p;
-            if (len > 0 && len < su_manager_size) {
-                memcpy(su_manager, p, len);
-                su_manager[len] = '\0';
-            }
-        }
-    }
-
-    *soft_reboot = pref_true(buf, "soft_reboot");
     *disable_modules = pref_true(buf, "disable_modules");
-
-    return 0;
-}
-
-static int read_kmi(char *out, size_t cap)
-{
-    if (cap == 0) return -1;
-    out[0] = '\0';
-    int fd = open(KMI_PATH, O_RDONLY);
-    if (fd < 0) return -1;
-    char buf[128];
-    ssize_t n = read(fd, buf, sizeof(buf) - 1);
-    close(fd);
-    if (n <= 0) return -1;
-    buf[n] = '\0';
-    size_t len = (size_t)n;
-    while (len > 0 && (buf[len - 1] == '\n' || buf[len - 1] == '\r' ||
-                       buf[len - 1] == ' ' || buf[len - 1] == '\t'))
-        len--;
-    if (len == 0 || len >= cap) return -1;
-    memcpy(out, buf, len);
-    out[len] = '\0';
     return 0;
 }
 
@@ -148,36 +108,6 @@ static int set_partitions_ro(void)
     return 0;
 }
 
-static int late_load_running(void)
-{
-    DIR *d = opendir("/proc");
-    if (!d)
-        return 0;
-    struct dirent *e;
-    char path[64], buf[256];
-    int found = 0;
-    while ((e = readdir(d)) != NULL) {
-        char *end;
-        strtol(e->d_name, &end, 10);
-        if (*end) continue;
-        snprintf(path, sizeof(path), "/proc/%s/cmdline", e->d_name);
-        int fd = open(path, O_RDONLY | O_CLOEXEC);
-        if (fd < 0) continue;
-        int n = read(fd, buf, sizeof(buf) - 1);
-        close(fd);
-        if (n <= 0) continue;
-        buf[n] = '\0';
-        for (int i = 0; i < n; i++)
-            if (!buf[i]) buf[i] = ' ';
-        if (strstr(buf, "ksud") && strstr(buf, "late-load")) {
-            found = 1;
-            break;
-        }
-    }
-    closedir(d);
-    return found;
-}
-
 static int run_ctx(const char *ctx, char *const argv[])
 {
     pid_t pid = fork();
@@ -226,9 +156,8 @@ static int disable_modules(void)
 int main(void)
 {
     touch("/dev/dfm1");
-    char su_manager[256];
-    int soft_reboot, disable_mods;
-    if (read_prefs(su_manager, sizeof(su_manager), &soft_reboot, &disable_mods) != 0) {
+    int disable_mods = 0;
+    if (read_prefs(&disable_mods) != 0) {
         touch("/dev/dfme0");
         return 1;
     }
@@ -250,21 +179,12 @@ int main(void)
     }
 
     touch("/dev/dfm5");
-    char kmi[64];
-    if (read_kmi(kmi, sizeof(kmi)) != 0) {
-        touch("/dev/dfme3");
-        return 1;
-    }
+    char kmi[] = LSPRIVILEGE_KSU_KMI;
     if (run_ctx(NULL, (char *[]){ KSUD_STAGE, "late-load", "--kmi", kmi, NULL }) == 0) {
         touch("/dev/dfm6");
-        if (soft_reboot) {
-            const char *reboot_ksud = access(KSUD, X_OK) == 0 ? KSUD : KSUD_STAGE;
-            while (late_load_running()) sleep(1);
-            run_ctx("u:r:ksu:s0", (char *[]){ (char *)reboot_ksud, "soft-reboot", NULL });
-        }
     } else {
         touch("/dev/dfme2");
     }
-        
+
     return 0;
 }

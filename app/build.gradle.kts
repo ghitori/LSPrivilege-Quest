@@ -82,8 +82,10 @@ android {
     sourceSets {
         named("main") {
             kotlin.directories.add(buildInfoSrc.get().asFile.absolutePath)
-            // Native binaries staged by root build.py (never written into src/main/jniLibs).
+            // Native binaries and downloaded ksud assets staged by root build.py
+            // (never written into src/main).
             jniLibs.directories.add(repoBuildDir.dir("jniLibs").asFile.absolutePath)
+            assets.directories.add(repoBuildDir.dir("assets").asFile.absolutePath)
         }
     }
     val properties = Properties()
