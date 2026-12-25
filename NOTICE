@@ -2,7 +2,7 @@ LSPrivilege NOTICE
 
 Dirty Frag (CVE-2026-43284):
   DFRoot research and reference implementation: https://github.com/diabl0w/DFRoot
-  Bundled quest3su ksud: https://github.com/ghitori/quest3su_kernel_module
+  quest3su ksud: https://github.com/ghitori/quest3su_kernel_module
 
 UAR (CVE-2026-143466):
   Reference exploit research and RebirthRoot integration reference.

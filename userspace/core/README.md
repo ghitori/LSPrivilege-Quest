@@ -10,7 +10,7 @@ LSPrivilege compiles each supported frontend/backend/middleware combination as a
 | Backend | `dirty_frag`, `cve_2026_143466` |
 | Middleware route | `dirty_frag`, `cve_2026_143466` |
 
-`dirty_frag` is the CVE-2026-43284 Dirty Frag backend (`session/backend/dirty_frag/`). `cve_2026_143466` is the UAR backend (`session/backend/cve_2026_143466/`). Both run after the terminal `direct` frontend; each backend owns its complete chain and reports success via `StageResult::Done`. Both hand off to a `ksud late-load --kmi <kmi>` supplied by the app from assets bound to the exploit scheme and kernel major.minor series; UAR runs ksud from its injected root payload.
+`dirty_frag` is the CVE-2026-43284 Dirty Frag backend (`session/backend/dirty_frag/`). `cve_2026_143466` is the UAR backend (`session/backend/cve_2026_143466/`). Both run after the terminal `direct` frontend; each backend owns its complete chain and reports success via `StageResult::Done`. Both hand off to `ksud late-load` with the fixed KMI from `session/backend/handoff_kmi.h` (`quest3su`); the app stages the shared `ksud` launcher and model/kernel-bound `ksud.real`. UAR runs ksud from its injected root payload.
 
 | File | Responsibility |
 | --- | --- |
@@ -21,7 +21,7 @@ LSPrivilege compiles each supported frontend/backend/middleware combination as a
 | [route/pipeline.hpp](route/pipeline.hpp) | Compile-time checked pipelines and `RunResult` mapping. |
 | [route/orchestrator.hpp](route/orchestrator.hpp) | Dispatches each catalogue target to its pipeline. |
 | [session/backend/dirty_frag_backend.cpp](session/backend/dirty_frag_backend.cpp) | Loads staged Dirty Frag artifacts/XFRM runtime parameters from the workDir and runs the Dirty Frag engine. |
-| [session/backend/cve_2026_143466_backend.cpp](session/backend/cve_2026_143466_backend.cpp) | Runs the UAR engine with the dynamically loaded profile, stages ksud/KMI handoff parameters, and forks a keeper on success. |
+| [session/backend/cve_2026_143466_backend.cpp](session/backend/cve_2026_143466_backend.cpp) | Runs the UAR engine with the dynamically loaded profile, sets fixed ksud handoff parameters, and forks a keeper on success. |
 
 ## Directories
 
