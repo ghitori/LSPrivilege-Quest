@@ -239,11 +239,14 @@ class LSPrivilegeViewModel(
         loadExecutionProfile()
         viewModelScope.launch(Dispatchers.IO) {
             val settings = repository.debugSettings()
+            val automation = repository.automationSettings()
             mutableState.update {
                 it.copy(
                     debugExportEnabled = settings.exportEnabled,
                     debugExportLocation = settings.exportLocation,
                     debugKernelLogEnabled = settings.kernelLogEnabled,
+                    bootAutoStartEnabled = automation.bootAutoStart,
+                    autoSoftRebootEnabled = automation.autoSoftReboot,
                 )
             }
         }
@@ -864,6 +867,16 @@ class LSPrivilegeViewModel(
     fun toggleForceAttackTest(enabled: Boolean) {
         repository.setForceAttackTest(enabled)
         mutableState.update { it.copy(forceAttackTestEnabled = enabled) }
+    }
+
+    fun toggleBootAutoStart(enabled: Boolean) {
+        repository.setBootAutoStart(enabled)
+        mutableState.update { it.copy(bootAutoStartEnabled = enabled) }
+    }
+
+    fun toggleAutoSoftReboot(enabled: Boolean) {
+        repository.setAutoSoftReboot(enabled)
+        mutableState.update { it.copy(autoSoftRebootEnabled = enabled) }
     }
 
     fun toggleShizuku(enabled: Boolean) {

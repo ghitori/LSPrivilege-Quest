@@ -120,8 +120,14 @@ data class LSPrivilegeUiState(
     val customCpuPair: CpuPair? = null,
     val safeModeEnabled: Boolean = false,
     val forceAttackTestEnabled: Boolean = false,
-    val tcpRouteEnabled: Boolean = true,
-    val compact: Boolean = false,
+    val bootAutoStartEnabled: Boolean = false,
+    val autoSoftRebootEnabled: Boolean = false,
+    val rootStatus: RootStatus = RootStatus(),
+    val rootSuGranted: Boolean? = null,
+    val rootSuChecking: Boolean = false,
+    val disableSystemUpdates: Boolean = false,
+    val wirelessAdbEnabled: Boolean = false,
+    val wirelessAdbBusy: Boolean = false,
     val executionSheetVisible: Boolean = false,
     val executionSheetDismissible: Boolean = false,
     val dialogVisible: Boolean = false,
@@ -210,10 +216,9 @@ interface LSPrivilegeActions {
     fun onStrategySelected(index: Int)
     fun onSafeModeChanged(enabled: Boolean)
     fun onForceAttackTestChanged(enabled: Boolean)
+    fun onBootAutoStartChanged(enabled: Boolean)
+    fun onAutoSoftRebootChanged(enabled: Boolean)
     fun onShizukuChanged(enabled: Boolean)
-    fun onOpenManagerPicker()
-    fun onCloseManagerPicker()
-    fun onManagerSelected(pkg: String?)
     fun onDialogItemSelected(index: Int)
     fun onDialogInputChange(value: String)
     fun onDialogConfirm(value: String)

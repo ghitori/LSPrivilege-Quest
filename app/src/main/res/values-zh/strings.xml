@@ -270,4 +270,17 @@
     <string name="kernel_generic_available_summary">未收录精确配置，将自动尝试 %1$d 个通用方案。</string>
     <string name="strategy_label">利用方案</string>
     <string name="strategy_auto">自动（%1$d 个可用）</string>
+    <string name="boot_auto_start_label">开机自动执行</string>
+    <string name="boot_auto_start_summary">设备开机完成后，自动执行匹配的提权方案；需要 Shizuku 权限的方案将在开机完成并授权后执行。</string>
+    <string name="auto_soft_reboot_label">自动软重启</string>
+    <string name="auto_soft_reboot_summary">提权成功并加载 KernelSU 后，自动执行 ksud soft-reboot 以重启系统服务。</string>
+    <string name="root_permission_title">需要 root 权限</string>
+    <string name="root_permission_summary">请在 KernelSU 中授予本应用 root 权限，完成后点击此处重启应用</string>
+    <string name="disable_system_updates_label">禁止系统更新</string>
+    <string name="disable_system_updates_summary">功能暂未实现</string>
+    <string name="wireless_adb_label">保持开启无线调试</string>
+    <string name="wireless_adb_summary">设置 persist.service.adb.tcp.port 为 5555；关闭时清除该属性</string>
+    <string name="root_tool_operation_failed">操作失败，请检查 root 权限</string>
+    <string name="root_status_rooted_title">工作中</string>
+    <string name="root_status_rooted_summary">KernelSU 内核版本: %1$s</string>
 </resources>

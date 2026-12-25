@@ -127,6 +127,21 @@ data class ExecutionFieldValue(
     val overridden: Boolean,
 )
 
+/** Current device root state shown on the home card. */
+data class RootStatus(
+    val rooted: Boolean = false,
+    val source: RootStatusSource = RootStatusSource.NONE,
+    val ksudVersion: String? = null,
+)
+
+enum class RootStatusSource { NONE, MARKER, KERNEL_MODULE }
+
+/** Boot automation switches. */
+data class AutomationSettings(
+    val bootAutoStart: Boolean = false,
+    val autoSoftReboot: Boolean = false,
+)
+
 /** Debug-only export preferences shown by the hidden debug screen. */
 data class DebugSettings(
     val exportEnabled: Boolean = true,

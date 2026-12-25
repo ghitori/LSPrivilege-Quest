@@ -1,6 +1,6 @@
 package org.lsposed.lsprivilege.domain.repository
 
-import org.lsposed.lsprivilege.data.ManagerScanner
+import org.lsposed.lsprivilege.domain.model.AutomationSettings
 import org.lsposed.lsprivilege.domain.model.CpuPair
 import org.lsposed.lsprivilege.domain.model.DebugSettings
 import org.lsposed.lsprivilege.domain.model.KernelSnapshot
@@ -121,6 +121,15 @@ interface LSPrivilegeRepository {
         deviceRelease: String,
         pair: CpuPair?,
     ): ProfileConfig? = null
+
+    suspend fun automationSettings(): AutomationSettings
+
+    fun setBootAutoStart(enabled: Boolean)
+
+    fun setAutoSoftReboot(enabled: Boolean)
+
+    /** Runs the normal auto-probe queue from a boot-completed broadcast. */
+    suspend fun runBootAutoStart(onLog: (String) -> Unit): Int
 
     suspend fun debugSettings(): DebugSettings
 

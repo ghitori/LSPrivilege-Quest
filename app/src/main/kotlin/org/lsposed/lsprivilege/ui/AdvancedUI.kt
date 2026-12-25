@@ -186,6 +186,24 @@ internal fun AdvancedScreen(
                     )
                 }
             }
+            item(key = "automation") {
+                Card {
+                    Column {
+                        SwitchPreference(
+                            checked = state.bootAutoStartEnabled,
+                            onCheckedChange = actions::onBootAutoStartChanged,
+                            title = stringResource(R.string.boot_auto_start_label),
+                            summary = stringResource(R.string.boot_auto_start_summary),
+                        )
+                        SwitchPreference(
+                            checked = state.autoSoftRebootEnabled,
+                            onCheckedChange = actions::onAutoSoftRebootChanged,
+                            title = stringResource(R.string.auto_soft_reboot_label),
+                            summary = stringResource(R.string.auto_soft_reboot_summary),
+                        )
+                    }
+                }
+            }
             item(key = "override") {
                 Card {
                     ArrowPreference(

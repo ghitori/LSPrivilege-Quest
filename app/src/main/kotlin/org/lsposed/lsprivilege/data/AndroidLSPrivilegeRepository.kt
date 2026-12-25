@@ -8,8 +8,8 @@ import android.provider.MediaStore
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import org.lsposed.lsprivilege.BuildConfig
+import org.lsposed.lsprivilege.boot.BootAutomation
 import org.lsposed.lsprivilege.BuildInfo
-import org.lsposed.lsprivilege.data.ManagerScanner
 import org.lsposed.lsprivilege.data.ota.OtaPayloadExtractor
 import org.lsposed.lsprivilege.data.component.BackendKind
 import org.lsposed.lsprivilege.data.profile.BackendCapabilities
@@ -36,6 +36,7 @@ import org.lsposed.lsprivilege.domain.repository.ProfileConfigController
 import org.lsposed.lsprivilege.shizuku.ShizukuExploitRunner
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -98,10 +99,16 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
         const val StatusMarker = "\u001ePRIV_STATUS"
         const val StatusAck = "\u001ePRIV_STATUS_ACK\n"
         const val StatusDisabled = "\u001ePRIV_STATUS_DISABLED"
+
+        const val BootShizukuDelayMs = 5_000L
+        const val BootShizukuRetries = 3
+        const val BootShizukuRetryIntervalMs = 5_000L
     }
 
     private val appContext = context.applicationContext
     private val filesDir: File = appContext.filesDir
+    private val rootStatusDetector = RootStatusDetector(filesDir)
+    private val rootShell = RootShell()
     private val preferences get() =
         appContext.getSharedPreferences("lsprivilege_prefs", Context.MODE_PRIVATE)
     private val offsetsFile get() = File(filesDir, OffsetsFileName)
@@ -390,6 +397,75 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
             userProfileStore.strategyDescriptors()).firstOrNull { it.id == strategyId }
             ?: return null
         return profileController.loadStrategy(descriptor, deviceRelease, pair)
+    }
+
+    override suspend fun automationSettings(): AutomationSettings = AutomationSettings(
+        bootAutoStart = BootAutomation.isBootAutoStartEnabled(appContext),
+        autoSoftReboot = BootAutomation.isAutoSoftRebootEnabled(appContext),
+    )
+
+    override fun setBootAutoStart(enabled: Boolean) {
+        BootAutomation.setBootAutoStart(appContext, enabled)
+    }
+
+    override fun setAutoSoftReboot(enabled: Boolean) {
+        BootAutomation.setAutoSoftReboot(appContext, enabled)
+    }
+
+    override suspend fun runBootAutoStart(onLog: (String) -> Unit): Int {
+        val release = System.getProperty("os.version", "").orEmpty()
+        activeDirtyBootRecord()?.let { dirty ->
+            onLog("<s> boot auto-start blocked: previous dirty exit (${dirty.reason}); reboot required")
+            return 1
+        }
+        if (!forceAttackTest && isRootOwnedThisBoot()) {
+            onLog("<s> boot auto-start skipped: KernelSU already has root this boot")
+            return 0
+        }
+        val facts = currentDeviceFacts(release, resolveSocName())
+        val queue = StrategyRanker.buildQueue(evaluateStrategies(facts), selectedStrategyId())
+        if (queue.isEmpty()) {
+            onLog("<s> error: boot auto-start found no runnable strategy for $release")
+            return 1
+        }
+        val recommendShizuku = release in builtinProfiles.recommendShizuku ||
+            importedOffsetsRecommendShizuku(release) ||
+            queue.firstOrNull()?.descriptor?.recommendShizuku == true
+        val shizukuActive = if (shizukuPreferenceSet) shizukuEnabled else recommendShizuku
+        if (shizukuActive && !acquireShizukuPermissionOnBoot(onLog)) {
+            onLog("<s> error: boot auto-start: Shizuku permission is not available")
+            return 1
+        }
+        val pair = cpuPairs.getOrNull(selectedCpuPair) ?: CpuPair(0, 1)
+        return if (shizukuActive) {
+            runExploitWithShizuku(pair, onLog)
+        } else {
+            runExploit(pair, onLog)
+        }
+    }
+
+    /** Boot path: wait 5s, try Shizuku permission, then retry 3 times every 5s. */
+    private suspend fun acquireShizukuPermissionOnBoot(onLog: (String) -> Unit): Boolean {
+        onLog("<s> boot auto-start: waiting ${BootShizukuDelayMs / 1000}s before Shizuku check")
+        delay(BootShizukuDelayMs)
+        var retry = 0
+        while (true) {
+            val attempt = retry + 1
+            val status = shizukuRunner.status()
+            onLog("<s> boot auto-start: Shizuku attempt $attempt/${BootShizukuRetries + 1} status=$status")
+            if (status == ShizukuStatus.READY) return true
+            if (status == ShizukuStatus.PERMISSION_REQUIRED) {
+                onLog("<s> boot auto-start: requesting Shizuku permission")
+                runCatching { shizukuRunner.requestPermission() }
+            }
+            if (retry >= BootShizukuRetries) break
+            retry++
+            delay(BootShizukuRetryIntervalMs)
+        }
+        val finalStatus = shizukuRunner.status()
+        if (finalStatus == ShizukuStatus.READY) return true
+        onLog("<s> boot auto-start: Shizuku still not ready ($finalStatus)")
+        return false
     }
 
     /* debug-ui: preferences for the hidden debug screen. */

@@ -273,4 +273,17 @@ Substituí-los pelos novos valores?"</string>
 <string name="kernel_generic_available_summary">Sem perfil exato; %1$d estratégia(s) genérica(s) pronta(s) para testar.</string>
 <string name="strategy_label">Estratégia</string>
 <string name="strategy_auto">Automático (%1$d disponíveis)</string>
+<string name="boot_auto_start_label">Automatic Execution at Boot</string>
+<string name="boot_auto_start_summary">Automatically execute a matched exploit strategy after system boot. Strategies requiring Shizuku request authorization after boot completes.</string>
+<string name="auto_soft_reboot_label">Automatic Soft Reboot</string>
+<string name="auto_soft_reboot_summary">Automatically execute ksud soft-reboot to restart system services after the exploit succeeds and KernelSU is loaded.</string>
+<string name="root_permission_title">Root permission required</string>
+<string name="root_permission_summary">Grant root permission to this app in KernelSU, then tap here to restart the app</string>
+<string name="disable_system_updates_label">Disable System Updates</string>
+<string name="disable_system_updates_summary">Not implemented yet</string>
+<string name="wireless_adb_label">Keep Wireless Debugging Enabled</string>
+<string name="wireless_adb_summary">Sets persist.service.adb.tcp.port to 5555; turning it off clears the property</string>
+<string name="root_tool_operation_failed">Operation failed; check root permission</string>
+<string name="root_status_rooted_title">Working</string>
+<string name="root_status_rooted_summary">KernelSU kernel version: %1$s</string>
 </resources>

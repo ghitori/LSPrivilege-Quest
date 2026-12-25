@@ -8,6 +8,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.lsposed.lsprivilege.boot.BootAutomation
 import org.lsposed.lsprivilege.data.component.BackendKind
 import org.lsposed.lsprivilege.data.profile.DeviceFacts
 import org.lsposed.lsprivilege.data.profile.MatchOutcome
@@ -87,4 +88,33 @@ class BuiltinProfilesTest {
             assertEquals(descriptor.route, RouteKind.fromWire(decoded.routeKind))
         }
     }
+    @Test
+    fun `auto soft reboot switch is carried in profile meta for all schemes`() = runBlocking {
+        val prefs = context.getSharedPreferences(BootAutomation.PrefsName, 0)
+            .also { it.edit().clear().commit() }
+        val root = Files.createTempDirectory("auto-soft-reboot").toFile()
+        val controller = AndroidProfileConfigController(
+            context = context,
+            filesDir = root,
+            userProfiles = UserProfileStore(
+                directory = root.resolve("user_profiles"),
+                assetLoader = AssetConfigLoader(context),
+            ),
+            preferences = prefs,
+        )
+        val descriptors = BuiltinProfileCatalog(context).strategyDescriptors()
+        val dirty = descriptors.first { it.id == "dirty_frag-quest3-5.10.240" }
+        val uar = descriptors.first { it.id == "uar143466-quest3-52345320035400520" }
+        fun softRebootMeta(descriptor: org.lsposed.lsprivilege.data.profile.StrategyDescriptor): UInt {
+            val config = controller.loadStrategy(descriptor, "5.10.240-g55be3759aea4", null)
+            return NativeProfileDocument.fromBinary(controller.nativeDocument(config)!!)!!.softReboot
+        }
+        BootAutomation.setAutoSoftReboot(context, true)
+        assertEquals(1u, softRebootMeta(dirty))
+        assertEquals(1u, softRebootMeta(uar))
+        BootAutomation.setAutoSoftReboot(context, false)
+        assertEquals(0u, softRebootMeta(dirty))
+        assertEquals(0u, softRebootMeta(uar))
+    }
+
 }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import androidx.core.net.toUri
+import org.lsposed.lsprivilege.boot.BootAutomation
 import org.lsposed.lsprivilege.data.component.BackendKind
 import org.lsposed.lsprivilege.data.component.FrontendKind
 import org.lsposed.lsprivilege.data.profile.BackendRegistry
@@ -140,6 +141,7 @@ internal class AndroidProfileConfigController(
                 descriptor = desc,
                 runtimeRelease = deviceRelease,
                 resolvedProfile = full,
+                softReboot = preferences.getBoolean(BootAutomation.PrefAutoSoftReboot, false),
             ) { path -> ProfileResolver.nativeValue(full, route, fallbackTo, path) }.toBinary()
         }
         cache(deviceRelease, nativeDoc, nativeBytes)
@@ -387,11 +389,20 @@ internal class AndroidProfileConfigController(
 
     override suspend fun builtinReleases(): List<String> {
         val index = readIndex() ?: return emptyList()
-        val profiles = index["profiles"].asValueList() ?: return emptyList()
-        return profiles
-            .mapNotNull { entry -> (entry.asValueMap()?.get("release") as? String) }
-            .filter { it.isNotEmpty() }
-            .sorted()
+        val releases = linkedSetOf<String>()
+        index["profiles"].asValueList().orEmpty().forEach { raw ->
+            val release = (raw.asValueMap()?.get("release") as? String)
+                ?.takeIf { it.isNotEmpty() }
+            if (release != null) releases += release
+        }
+        index["strategies"].asValueList().orEmpty().forEach { raw ->
+            val entry = raw.asValueMap() ?: return@forEach
+            val file = (entry["file"] as? String)?.takeIf { it.isNotEmpty() }
+            val id = (entry["id"] as? String)?.takeIf { it.isNotEmpty() }
+                ?: (entry["release"] as? String)?.takeIf { it.isNotEmpty() }
+            if (file != null && id != null) releases += id
+        }
+        return releases.sorted()
     }
 
     override fun activeBuiltinRelease(): String? =
