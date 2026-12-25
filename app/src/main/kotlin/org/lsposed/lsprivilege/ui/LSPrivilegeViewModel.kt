@@ -295,8 +295,8 @@ class LSPrivilegeViewModel(
                 profileFallback = config.fallbackTo,
                 profileAllowedRoutes = config.allowedRoutes,
                 profileCapabilities = config.capabilities,
-                activeBuiltinProfile = profileController.activeBuiltinRelease(),
-                activeUserProfile = profileController.activeUserProfile(),
+                activeBuiltinProfile = if (activeUser == null) repository.selectedStrategyId() else null,
+                activeUserProfile = activeUser,
                 customCpuPair = customCpuPairOf(config),
             )
         }
@@ -855,18 +855,21 @@ class LSPrivilegeViewModel(
         val pair = snapshot.cpuPairs.getOrNull(snapshot.selectedCpuPair) ?: return
         viewModelScope.launch(Dispatchers.IO) {
             /* The controller keeps a single active source: picking a builtin
-             * unloads whatever user document was loaded before. */
-            val config = runCatching {
+             * unloads whatever user document was loaded before. Builtin
+             * strategies are selected through the same pinned id used by the
+             * home strategy picker. */
+            runCatching {
                 profileController.selectUserProfile(null, snapshot.kernelRelease, pair)
-                profileController.selectBuiltin(release, snapshot.kernelRelease, pair)
-            }.getOrNull()
+                profileController.selectBuiltin(null, snapshot.kernelRelease, pair)
+            }
+            repository.selectStrategy(release)
+            val config = refreshSnapshot()
             if (config == null) {
                 send(LSPrivilegeEffect.Toast(R.string.load_builtin_failed))
                 return@launch
             }
             applyExecutionConfig(config, preserveEditing = false)
             applyAdvancedConfig(config, preserveEditing = false)
-            refreshSnapshot()
             send(LSPrivilegeEffect.Toast(R.string.load_builtin_done))
         }
     }
@@ -953,7 +956,11 @@ class LSPrivilegeViewModel(
                 profileFallback = config.fallbackTo,
                 profileAllowedRoutes = config.allowedRoutes,
                 profileCapabilities = config.capabilities,
-                activeBuiltinProfile = profileController.activeBuiltinRelease(),
+                activeBuiltinProfile = if (profileController.activeUserProfile() == null) {
+                    repository.selectedStrategyId()
+                } else {
+                    null
+                },
                 activeUserProfile = profileController.activeUserProfile(),
             )
         }
@@ -1228,34 +1235,23 @@ class LSPrivilegeViewModel(
         super.onCleared()
     }
 
-    private suspend fun refreshSnapshot() {
+    private suspend fun refreshSnapshot(): ProfileConfig? {
         val snapshot = withContext(Dispatchers.IO) { loadKernelSnapshot() }
         /* Validate the selected strategy/profile here so the run button can grey out. */
-        val loaded = withContext(Dispatchers.IO) {
-            val pair = snapshot.cpuPairs.getOrNull(snapshot.selectedCpuPair)
-                ?: return@withContext null
-            val strategyId = snapshot.probeQueue
-                .firstOrNull { it.id == snapshot.selectedStrategyId }
-                ?.id
-                ?: snapshot.probeQueue.firstOrNull()?.id
-            if (strategyId != null) {
-                runCatching {
-                    repository.loadStrategyConfig(strategyId, snapshot.kernelRelease, pair)
-                }.getOrNull()
-            } else {
-                runCatching { profileController.load(snapshot.kernelRelease, pair) }.getOrNull()
-            }
-        }
+        val loaded = loadCurrentExecutionConfig(snapshot)
         kernelSnapshot = snapshot
         val effectiveCapabilities = when {
             snapshot.probeQueue.isNotEmpty() -> snapshot.activeCapabilities
             loaded?.hasProfile == true -> loaded.capabilities
             else -> BackendCapabilities.None
         }
+        val activeUser = profileController.activeUserProfile()
+        val activeBuiltin = selectedBuiltinStrategyId(snapshot)
         mutableState.update {
             it.copy(
                 deviceName = snapshot.deviceName,
                 kernelRelease = snapshot.kernelRelease,
+                incremental = snapshot.incremental,
                 socName = snapshot.socName,
                 kernelSupported = snapshot.kernelSupported,
                 cpuPairLabels = snapshot.cpuPairLabels,
@@ -1272,11 +1268,14 @@ class LSPrivilegeViewModel(
                 strategies = snapshot.strategies,
                 probeQueue = snapshot.probeQueue,
                 selectedStrategyId = snapshot.selectedStrategyId,
+                activeBuiltinProfile = if (activeUser == null) activeBuiltin else null,
+                activeUserProfile = activeUser,
                 activeCapabilities = effectiveCapabilities,
                 profileAllowedRoutes = loaded?.allowedRoutes ?: ProfileConfig.Routes,
                 profileCapabilities = loaded?.capabilities ?: effectiveCapabilities,
             )
         }
+        return loaded
     }
 
     private fun importDocuments(uris: List<String>) {

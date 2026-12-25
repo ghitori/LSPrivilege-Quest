@@ -75,6 +75,9 @@ class BuiltinProfilesTest {
             preferences = context.getSharedPreferences("builtin-profiles", 0)
                 .also { it.edit().clear().commit() },
         )
+        val builtinReleases = controller.builtinReleases()
+        assertTrue("dirty_frag-quest3-5.10.240" in builtinReleases)
+        assertTrue("uar143466-quest3-52345320035400520" in builtinReleases)
         for (descriptor in descriptors) {
             val release = descriptor.match.unameExact ?: descriptor.match.kernelVersion ?: "5.10.240-g55be3759aea4"
             val config = controller.loadStrategy(descriptor, release, null)
