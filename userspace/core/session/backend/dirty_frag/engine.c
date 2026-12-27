@@ -502,6 +502,7 @@ static int exploit(void) {
         { "/dev/dfm0",  "kernel module: launching bootstrap",               -1 },
         { "/dev/dfm1",  "bootstrap: loading app preferences file",          -1 },
         { "/dev/dfme0", "bootstrap: ERROR - reading prefs failed",           1 },
+        { "/dev/dfme3", "bootstrap: ERROR - reading ksud KMI failed",        1 },
         { "/dev/dfm2",  "bootstrap: cloning zygote env",                    -1 },
         { "/dev/dfmw0", "bootstrap: WARNING - clone zygote env failed",     -1 },
         { "/dev/dfm3",  "bootstrap: setting partitions ro",                 -1 },

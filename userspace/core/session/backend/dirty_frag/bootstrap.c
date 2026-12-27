@@ -8,11 +8,10 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include "session/backend/handoff_kmi.h"
-
 #define BLKROSET   0x125d
 #define KSUD_STAGE "/data/user/0/com.ghitori.lsprivilege/files/dirty_frag/ksud"
 #define PREFS_PATH "/data/user/0/com.ghitori.lsprivilege/files/dirty_frag/prefs.xml"
+#define KSU_KMI_PATH "/data/user/0/com.ghitori.lsprivilege/files/dirty_frag/ksu_kmi"
 #define MODULES_DIR "/data/adb/modules"
 
 static int pref_true(const char *buf, const char *key)
@@ -40,6 +39,38 @@ static int read_prefs(int *disable_modules)
     buf[n] = '\0';
 
     *disable_modules = pref_true(buf, "disable_modules");
+    return 0;
+}
+
+static int read_kmi(char *out, size_t cap)
+{
+    if (cap == 0) return -1;
+    out[0] = '\0';
+    int fd = open(KSU_KMI_PATH, O_RDONLY);
+    if (fd < 0) return -1;
+    char buf[128];
+    ssize_t n = read(fd, buf, sizeof(buf) - 1);
+    close(fd);
+    if (n <= 0) return -1;
+    buf[n] = '\0';
+    size_t start = 0;
+    size_t len = (size_t)n;
+    while (start < len && (buf[start] == ' ' || buf[start] == '\t' ||
+                           buf[start] == '\n' || buf[start] == '\r'))
+        start++;
+    while (len > start && (buf[len - 1] == '\n' || buf[len - 1] == '\r' ||
+                           buf[len - 1] == ' ' || buf[len - 1] == '\t'))
+        len--;
+    size_t out_len = len - start;
+    if (out_len == 0 || out_len >= cap) return -1;
+    for (size_t i = 0; i < out_len; i++) {
+        char c = buf[start + i];
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') ||
+              (c >= 'A' && c <= 'Z') || c == '_' || c == '-'))
+            return -1;
+    }
+    memcpy(out, buf + start, out_len);
+    out[out_len] = '\0';
     return 0;
 }
 
@@ -161,6 +192,11 @@ int main(void)
         touch("/dev/dfme0");
         return 1;
     }
+    char kmi[64];
+    if (read_kmi(kmi, sizeof(kmi)) != 0) {
+        touch("/dev/dfme3");
+        return 1;
+    }
 
     touch("/dev/dfm2");
     if (adopt_zygote_env())
@@ -179,7 +215,6 @@ int main(void)
     }
 
     touch("/dev/dfm5");
-    char kmi[] = LSPRIVILEGE_KSU_KMI;
     if (run_ctx(NULL, (char *[]){ KSUD_STAGE, "late-load", "--kmi", kmi, NULL }) == 0) {
         touch("/dev/dfm6");
     } else {

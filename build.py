@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import csv
+import io
 import json
 import os
 import platform
@@ -16,6 +18,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import urllib.request
 from pathlib import Path
 
@@ -29,13 +32,17 @@ BUILD_ASSETS = BUILD_DIR / "assets"
 DEFAULT_API = 35
 IS_WINDOWS = os.name == "nt"
 
-# ksud release source. The download URL is assembled at runtime from these two constants.
-KSUD_PROJECT_URL = "https://github.com/ghitori/quest3su_kernel_module"
-KSUD_TAG = "KernelSU-v3.3.2-eureka"
-# Real ksud is bound by device model + kernel series (for example quest3-5.10).
-KSUD_ASSET_TARGETS = (
-    BUILD_ASSETS / "ksud_real" / "quest3-5.10" / "ksud",
+# Multi-CRC ksud release source. One binary embeds every <crc>_kernelsu.ko;
+# late-load selects the module by the CRC fingerprint mapped from the ROM build id.
+KSUD_PROJECT_URL = "https://github.com/ghitori/ksud-quest3"
+KSUD_TAG = "v3.3.2"
+KSUD_MAP_URLS = (
+    "https://raw.githubusercontent.com/ghitori/ksud-quest3/main/rom_crc_map.csv",
+    "https://raw.github.com/ghitori/ksud-quest3/main/rom_crc_map.csv",
+    "https://cdn.jsdelivr.net/gh/ghitori/ksud-quest3@main/rom_crc_map.csv",
 )
+KSUD_ASSET_DIR = BUILD_ASSETS / "ksud"
+KSUD_KMI_MAP_NAME = "kmi_map.tsv"
 
 
 def fail(msg: str) -> None:
@@ -59,43 +66,157 @@ def run(
         sys.exit(proc.returncode)
 
 
-def ksud_download_url() -> str:
-    return f"{KSUD_PROJECT_URL}/releases/download/{KSUD_TAG}/ksud"
+def ksud_asset_url(name: str) -> str:
+    return f"{KSUD_PROJECT_URL}/releases/download/{KSUD_TAG}/{name}"
+
+
+def is_elf_bytes(data: bytes) -> bool:
+    return len(data) > 4 and data[:4] == b"\x7fELF"
 
 
 def is_valid_ksud(path: Path) -> bool:
     try:
-        with path.open("rb") as handle:
-            return path.stat().st_size > 0 and handle.read(4) == b"\x7fELF"
+        return is_elf_bytes(path.read_bytes())
     except OSError:
         return False
 
 
+def csv_fields(data: bytes) -> list[str]:
+    return csv.DictReader(io.StringIO(data.decode("utf-8"))).fieldnames or []
+
+
+def is_valid_ksud_table(data: bytes) -> bool:
+    try:
+        fields = csv_fields(data)
+    except (UnicodeDecodeError, csv.Error):
+        return False
+    return "crc" in fields and "kmi" in fields
+
+
+def is_valid_kmi_map(data: bytes) -> bool:
+    try:
+        fields = csv_fields(data)
+    except (UnicodeDecodeError, csv.Error):
+        return False
+    return "build_id" in fields and "crc_fingerprint" in fields
+
+
+def fetch_cached(urls: str | tuple[str, ...], cache: Path, *, label: str, validate) -> bytes:
+    if isinstance(urls, str):
+        urls = (urls,)
+    errors: list[str] = []
+    for attempt in range(2):
+        for url in urls:
+            try:
+                print(f"+ [ksud] downloading {label} {url}", flush=True)
+                request = urllib.request.Request(url, headers={"User-Agent": "LSPrivilege-build"})
+                with urllib.request.urlopen(request, timeout=120) as response:
+                    data = response.read()
+                if not validate(data):
+                    raise ValueError(f"downloaded {label} is invalid")
+                cache.parent.mkdir(parents=True, exist_ok=True)
+                temp = cache.with_name(f".{cache.name}.tmp-{os.getpid()}")
+                try:
+                    temp.write_bytes(data)
+                    temp.replace(cache)
+                finally:
+                    temp.unlink(missing_ok=True)
+                return data
+            except Exception as error:
+                errors.append(f"{url}: {error}")
+        if cache.is_file():
+            cached = cache.read_bytes()
+            if validate(cached):
+                print(
+                    f"warning: failed to download {label} ({errors[-1]}); using cached {cache}",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                return cached
+        if attempt == 0:
+            time.sleep(1)
+    fail(f"failed to download {label}: {'; '.join(errors)}")
+    raise AssertionError("unreachable")
+
+
+def parse_embedded_crcs(table_data: bytes) -> set[str]:
+    rows = csv.DictReader(io.StringIO(table_data.decode("utf-8")))
+    crcs: set[str] = set()
+    for row in rows:
+        for key in ("kmi", "crc"):
+            value = (row.get(key) or "").strip()
+            if value:
+                crcs.add(value)
+    if not crcs:
+        raise ValueError("no embedded module CRCs in ksud_table.csv")
+    return crcs
+
+
+def build_kmi_map_text(map_data: bytes, embedded_crcs: set[str]) -> tuple[str, int]:
+    rows = csv.DictReader(io.StringIO(map_data.decode("utf-8")))
+    mappings: dict[str, str] = {}
+    skipped = 0
+    for row in rows:
+        build_id = (row.get("build_id") or "").strip()
+        kmi = (row.get("crc_fingerprint") or "").strip().lower()
+        if not re.fullmatch(r"\d+", build_id) or not re.fullmatch(r"[0-9a-f]{16}", kmi):
+            continue
+        if kmi not in embedded_crcs:
+            skipped += 1
+            continue
+        mappings[build_id] = kmi
+    if not mappings:
+        raise ValueError("no ROM build id maps to a module embedded in ksud")
+    text = "".join(f"{build_id}\t{mappings[build_id]}\n" for build_id in sorted(mappings))
+    return text, skipped
+
+
 def download_ksud() -> None:
-    url = ksud_download_url()
-    cache = BUILD_DIR / "downloads" / "ksud" / f"{KSUD_TAG}.ksud"
-    if not is_valid_ksud(cache):
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        temp = cache.with_name(f".{cache.name}.tmp-{os.getpid()}")
-        print(f"+ [ksud] downloading {url}", flush=True)
-        request = urllib.request.Request(url, headers={"User-Agent": "LSPrivilege-build"})
-        try:
-            with urllib.request.urlopen(request, timeout=120) as response, temp.open("wb") as handle:
-                shutil.copyfileobj(response, handle)
-        except Exception as error:
-            temp.unlink(missing_ok=True)
-            fail(f"failed to download ksud from {url}: {error}")
-        if not is_valid_ksud(temp):
-            temp.unlink(missing_ok=True)
-            fail(f"downloaded ksud is not a valid ELF binary: {url}")
-        temp.replace(cache)
+    cache_dir = BUILD_DIR / "downloads" / "ksud"
+    ksud_cache = cache_dir / f"{KSUD_TAG}.ksud"
+    table_cache = cache_dir / f"{KSUD_TAG}.ksud_table.csv"
+    map_cache = cache_dir / "rom_crc_map.csv"
+
+    previous_table = table_cache.read_bytes() if table_cache.is_file() else b""
+    table_data = fetch_cached(
+        ksud_asset_url("ksud_table.csv"),
+        table_cache,
+        label="ksud_table.csv",
+        validate=is_valid_ksud_table,
+    )
+    if table_data != previous_table or not is_valid_ksud(ksud_cache):
+        fetch_cached(ksud_asset_url("ksud"), ksud_cache, label="ksud", validate=is_elf_bytes)
+    map_data = fetch_cached(
+        KSUD_MAP_URLS,
+        map_cache,
+        label="rom_crc_map.csv",
+        validate=is_valid_kmi_map,
+    )
+    try:
+        embedded_crcs = parse_embedded_crcs(table_data)
+        map_text, skipped = build_kmi_map_text(map_data, embedded_crcs)
+    except (UnicodeDecodeError, csv.Error, ValueError) as error:
+        fail(f"invalid ksud mapping metadata: {error}")
+        raise AssertionError("unreachable")
 
     if BUILD_ASSETS.exists():
         shutil.rmtree(BUILD_ASSETS)
-    for target in KSUD_ASSET_TARGETS:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(cache, target)
-    print(f"+ [ksud] staged {KSUD_TAG} ksud into build/assets", flush=True)
+    ksud_target = KSUD_ASSET_DIR / "ksud"
+    map_target = KSUD_ASSET_DIR / KSUD_KMI_MAP_NAME
+    ksud_target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(ksud_cache, ksud_target)
+    map_target.write_text(map_text, encoding="utf-8")
+    print(
+        f"+ [ksud] staged {KSUD_TAG} ksud ({len(embedded_crcs)} embedded modules, "
+        f"{len(map_text.splitlines())} build-id KMI mappings) into build/assets",
+        flush=True,
+    )
+    if skipped:
+        print(
+            f"warning: skipped {skipped} ROM mapping row(s) whose module is absent from {KSUD_TAG}",
+            file=sys.stderr,
+            flush=True,
+        )
 
 
 def read_local_properties() -> dict[str, str]:

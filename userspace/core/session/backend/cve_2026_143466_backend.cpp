@@ -1,7 +1,6 @@
 #include "session/backend/cve_2026_143466_backend.hpp"
 
 #include "session/backend/cve_2026_143466/engine_params.h"
-#include "session/backend/handoff_kmi.h"
 #include "support/logging.h"
 
 #include <cstdio>
@@ -17,6 +16,30 @@ namespace lsprivilege::session::backend {
             for (size_t i = 0; i < count; i++) {
                 if (values[i] == 0) return false;
             }
+            return true;
+        }
+
+        bool load_kmi_file(const std::string &path, char *out, size_t cap) {
+            if (cap == 0) return false;
+            FILE *file = std::fopen(path.c_str(), "rb");
+            if (!file) return false;
+            char buf[128] = {};
+            const size_t got = std::fread(buf, 1, sizeof(buf) - 1, file);
+            std::fclose(file);
+            size_t len = got;
+            while (len > 0 && (buf[len - 1] == '\n' || buf[len - 1] == '\r' ||
+                               buf[len - 1] == ' ' || buf[len - 1] == '\t')) {
+                len--;
+            }
+            if (len == 0 || len >= cap) return false;
+            for (size_t i = 0; i < len; i++) {
+                const char c = buf[i];
+                const bool valid = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') ||
+                                   (c >= 'A' && c <= 'Z') || c == '_' || c == '-';
+                if (!valid) return false;
+            }
+            std::memcpy(out, buf, len);
+            out[len] = '\0';
             return true;
         }
     } // namespace
@@ -41,6 +64,7 @@ namespace lsprivilege::session::backend {
         const std::string payload = dir + "/root_payload";
         const std::string marker = dir + "/ROOTED_FLAG";
         const std::string ksud = dir + "/ksud";
+        const std::string kmi_file = dir + "/ksu_kmi";
         std::snprintf(state->payload_path, sizeof(state->payload_path), "%s",
                       payload.c_str());
         std::snprintf(state->marker_path, sizeof(state->marker_path), "%s",
@@ -56,8 +80,12 @@ namespace lsprivilege::session::backend {
             pr_warning("uar143466: ksud is missing at %s\n", state->ksud_path);
             return StageResult::CleanSkip;
         }
-        std::snprintf(state->ksu_kmi, sizeof(state->ksu_kmi), "%s",
-                      LSPRIVILEGE_KSU_KMI);
+        if (!load_kmi_file(kmi_file, state->ksu_kmi, sizeof(state->ksu_kmi))) {
+            pr_warning("uar143466: invalid or missing ksud KMI file at %s\n",
+                       kmi_file.c_str());
+            return StageResult::CleanSkip;
+        }
+        pr_info("uar143466: using ksud KMI %s\n", state->ksu_kmi);
         pr_info("uar143466: starting exploit with dynamically loaded profile\n");
         const int32_t rc = lspriv_uar143466_run();
         if (rc == 0) {
