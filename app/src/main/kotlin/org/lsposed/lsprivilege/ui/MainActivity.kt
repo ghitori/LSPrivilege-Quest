@@ -32,6 +32,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private var pendingDocumentRequest: DocumentRequest? = null
+    private var resumedOnce = false
     private val documentPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         val request = pendingDocumentRequest
         pendingDocumentRequest = null
@@ -68,6 +69,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        resumedOnce = savedInstanceState != null
         viewModel.initialize()
         setContent {
             LSPrivilegeRoute(viewModel, ::handleEffect)
@@ -77,7 +79,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        viewModel.refreshAccessStatus()
+        if (resumedOnce) {
+            viewModel.refreshAccessStatus()
+        } else {
+            // initialize() already starts the first snapshot/root refresh.
+            resumedOnce = true
+        }
     }
 
     private fun handleEffect(effect: LSPrivilegeEffect) {
@@ -196,17 +203,7 @@ private fun LSPrivilegeRoute(
             }
             override fun onProfileInvalid() = viewModel.onProfileInvalid()
             override fun onStatusClick() = viewModel.onStatusClick()
-            override fun onRestartApp() {
-                val launchIntent = context.packageManager
-                    .getLaunchIntentForPackage(context.packageName)
-                    ?: Intent(context, MainActivity::class.java)
-                launchIntent.addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK,
-                )
-                context.startActivity(launchIntent)
-                (context as? MainActivity)?.finishAffinity()
-                Runtime.getRuntime().exit(0)
-            }
+            override fun onRequestRoot() = viewModel.requestRootAccess()
             override fun onDisableSystemUpdatesChanged(enabled: Boolean) =
                 viewModel.toggleDisableSystemUpdates(enabled)
 

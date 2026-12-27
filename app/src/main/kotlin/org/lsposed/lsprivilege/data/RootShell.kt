@@ -11,8 +11,8 @@ internal class RootShell {
         val success: Boolean get() = exitCode == 0
     }
 
-    suspend fun checkRootAccess(): Boolean = withContext(Dispatchers.IO) {
-        val result = runSuCommand("id -u", SU_TIMEOUT_SECONDS) ?: return@withContext false
+    suspend fun checkRootAccess(timeoutSeconds: Long = SU_TIMEOUT_SECONDS): Boolean = withContext(Dispatchers.IO) {
+        val result = runSuCommand("id -u", timeoutSeconds) ?: return@withContext false
         result.success && lastNonEmptyLine(result.output) == "0"
     }
 

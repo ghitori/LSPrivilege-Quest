@@ -269,7 +269,7 @@
     <string name="auto_soft_reboot_label">自动软重启</string>
     <string name="auto_soft_reboot_summary">提权成功并加载 KernelSU 后，自动执行 ksud soft-reboot 以重启系统服务。</string>
     <string name="root_permission_title">需要 root 权限</string>
-    <string name="root_permission_summary">请在 KernelSU 中授予本应用 root 权限，完成后点击此处重启应用</string>
+    <string name="root_permission_summary">请在 KernelSU 中授予本应用 root 权限，完成后点击此处直接获取 root 权限</string>
     <string name="disable_system_updates_label">禁止系统更新</string>
     <string name="disable_system_updates_summary">将禁止 OTA 更新写入 persist 属性，永久生效；仍可通过 Recovery 手动升级</string>
     <string name="wireless_adb_label">启用 ADB Wi-Fi 调试</string>

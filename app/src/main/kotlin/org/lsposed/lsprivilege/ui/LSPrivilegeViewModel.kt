@@ -30,6 +30,7 @@ import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -51,6 +52,9 @@ sealed interface LSPrivilegeEffect {
 }
 
 private const val OverwriteSummaryLimit = 12
+private const val ROOT_READY_ATTEMPTS = 30
+private const val ROOT_READY_DELAY_MS = 500L
+private const val ROOT_READY_COMMAND_TIMEOUT_SECONDS = 2L
 
 enum class DocumentRequest { ImportOffsetsHocon, ImportOffsetsJson, BootImage, XblImage, PayloadImage, UefiImage, VendorBootImage }
 
@@ -158,7 +162,14 @@ class LSPrivilegeViewModel(
         }
     }
 
-    private suspend fun refreshRootStatus() {
+    /** Re-checks root shell access in-place without restarting the app. */
+    fun requestRootAccess() {
+        if (initialized) viewModelScope.launch {
+            refreshRootStatus(forceRootCheck = true)
+        }
+    }
+
+    private suspend fun refreshRootStatus(forceRootCheck: Boolean = false) {
         rootToolMutex.withLock {
             val status = runCatching { repository.rootStatus() }.getOrDefault(RootStatus())
             mutableState.update { it.copy(rootStatus = status) }
@@ -176,10 +187,27 @@ class LSPrivilegeViewModel(
                 }
                 return
             }
-            if (!rootObserved) {
+            if (forceRootCheck || !rootObserved || state.value.rootSuGranted == false) {
                 rootObserved = true
                 attemptRootAccessLocked()
             }
+        }
+    }
+
+    /**
+     * ksud late-load daemonizes and installs its userspace components after
+     * returning, so wait for the root shell to become usable before re-checking
+     * root access in-place.
+     */
+    private suspend fun waitForRootShellReady() {
+        repeat(ROOT_READY_ATTEMPTS) { attempt ->
+            if (runCatching {
+                    repository.checkRootShellAccess(timeoutSeconds = ROOT_READY_COMMAND_TIMEOUT_SECONDS)
+                }.getOrDefault(false)
+            ) {
+                return
+            }
+            if (attempt < ROOT_READY_ATTEMPTS - 1) delay(ROOT_READY_DELAY_MS)
         }
     }
 
@@ -1081,15 +1109,21 @@ class LSPrivilegeViewModel(
             appendLog("cpu pair: ${snapshot.cpuPairLabels.getOrElse(snapshot.selectedCpuPair) { pair.toString() }}")
         }
         viewModelScope.launch(Dispatchers.IO) {
+            var succeeded = false
             try {
                 val code = runExploitUseCase(pair, useShizuku, ::appendLog)
                 appendLog(if (code == 0) "result: exploit completed" else "result: exploit failed (exit code=$code)")
                 appendLog("exit code=$code")
+                succeeded = code == 0
             } finally {
                 refreshSnapshot()
                 refreshRootStatus()
                 endOperation()
                 send(LSPrivilegeEffect.KeepScreenAwake(false))
+                if (succeeded) {
+                    waitForRootShellReady()
+                    refreshRootStatus(forceRootCheck = true)
+                }
             }
         }
     }

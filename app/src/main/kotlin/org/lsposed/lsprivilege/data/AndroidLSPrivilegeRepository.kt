@@ -350,7 +350,8 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
     override suspend fun rootStatus(): RootStatus =
         withContext(Dispatchers.IO) { rootStatusDetector.detect() }
 
-    override suspend fun checkRootShellAccess(): Boolean = rootShell.checkRootAccess()
+    override suspend fun checkRootShellAccess(timeoutSeconds: Long): Boolean =
+        rootShell.checkRootAccess(timeoutSeconds)
 
     override suspend fun readWirelessAdbEnabled(): Boolean? = rootShell.isWirelessAdbEnabled()
 

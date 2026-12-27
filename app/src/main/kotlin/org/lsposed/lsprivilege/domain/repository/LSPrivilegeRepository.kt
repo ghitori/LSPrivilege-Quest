@@ -18,7 +18,7 @@ interface LSPrivilegeRepository {
     suspend fun rootStatus(): RootStatus = RootStatus()
 
     /** True when the rooted device grants this app a working root shell. */
-    suspend fun checkRootShellAccess(): Boolean = false
+    suspend fun checkRootShellAccess(timeoutSeconds: Long = 20L): Boolean = false
 
     /** Reads persist.adb.tcp.port through the root shell; null on failure. */
     suspend fun readWirelessAdbEnabled(): Boolean? = null

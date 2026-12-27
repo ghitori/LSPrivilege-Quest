@@ -1,5 +1,11 @@
 package org.lsposed.lsprivilege.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -205,7 +211,7 @@ interface LSPrivilegeActions {
     fun onProfileInvalid()
     fun onStatusClick()
     fun onRootedCardClick(version: String?)
-    fun onRestartApp()
+    fun onRequestRoot()
     fun onDisableSystemUpdatesChanged(enabled: Boolean)
     fun onWirelessAdbChanged(enabled: Boolean)
     fun onCloseExecutionSheet()
@@ -658,7 +664,15 @@ private fun MainContent(
     scaffoldPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
+    val listState = rememberLazyListState()
+    val rootPermissionBanner = state.rootStatus.rooted && state.rootSuGranted == false
+    // The banner is prepended after startup updates arrive; keep the list
+    // anchored to the new first item so it is fully visible without scrolling.
+    LaunchedEffect(rootPermissionBanner) {
+        if (rootPermissionBanner) listState.scrollToItem(0)
+    }
     LazyColumn(
+        state = listState,
         modifier = modifier
             .scrollEndHaptic()
             .overScrollVertical()
@@ -669,20 +683,32 @@ private fun MainContent(
         contentPadding = pageContentPadding(scaffoldPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (state.rootStatus.rooted && state.rootSuGranted == false) {
-            item(key = "root-permission") {
-                RootPermissionBanner(
-                    onClick = actions::onRestartApp,
+        item(key = "controls") {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                AnimatedVisibility(
+                    visible = rootPermissionBanner,
+                    enter = expandVertically(
+                        animationSpec = tween(220),
+                        expandFrom = Alignment.Top,
+                    ) + fadeIn(animationSpec = tween(180)),
+                    exit = shrinkVertically(
+                        animationSpec = tween(200),
+                        shrinkTowards = Alignment.Top,
+                    ) + fadeOut(animationSpec = tween(150)),
+                ) {
+                    RootPermissionBanner(
+                        onClick = actions::onRequestRoot,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp),
+                    )
+                }
+                ControlPanel(
+                    state = state,
+                    actions = actions,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-        }
-        item(key = "controls") {
-            ControlPanel(
-                state = state,
-                actions = actions,
-                modifier = Modifier.fillMaxWidth(),
-            )
         }
         if (!state.rootStatus.rooted) {
             item(key = "run") {
@@ -729,8 +755,22 @@ private fun ControlPanel(
             onShizukuClick = actions::onStatusClick,
             modifier = Modifier.fillMaxWidth(),
         )
-        if (state.rootStatus.rooted && state.rootSuGranted == true) {
-            Card(modifier = modifier.padding(top = 12.dp)) {
+        AnimatedVisibility(
+            visible = state.rootStatus.rooted && state.rootSuGranted == true,
+            enter = expandVertically(
+                animationSpec = tween(220),
+                expandFrom = Alignment.Top,
+            ) + fadeIn(animationSpec = tween(180)),
+            exit = shrinkVertically(
+                animationSpec = tween(200),
+                shrinkTowards = Alignment.Top,
+            ) + fadeOut(animationSpec = tween(150)),
+        ) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp),
+            ) {
                 Column {
                     SwitchPreference(
                         checked = state.disableSystemUpdates,
